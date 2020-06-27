@@ -1,12 +1,16 @@
 ﻿using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Windows.Devices.Enumeration;
 using Windows.Graphics.Imaging;
 using Windows.Media;
 using Windows.Media.Capture;
 using Windows.Media.MediaProperties;
+using Windows.Storage;
+using Windows.Storage.Streams;
 using Windows.System.Display;
 using Windows.UI.Core;
 using Windows.UI.Popups;
@@ -33,6 +37,13 @@ namespace App2
             this.InitializeComponent();
             Loaded += MainPage_Loaded;
             Application.Current.Suspending += Current_SuspendingAsync;
+            Window.Current.VisibilityChanged += Current_VisibilityChangedAsync;
+        }
+
+        private async void Current_VisibilityChangedAsync(object sender, VisibilityChangedEventArgs e)
+        {
+            //await CleanupCameraAsync();
+            StopImageJob();
         }
 
         private async void MainPage_Loaded(object sender, RoutedEventArgs e)
@@ -143,9 +154,6 @@ namespace App2
                 var props = _mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview);
                 await _mediaCapture.SetEncodingPropertiesAsync(MediaStreamType.VideoPreview, props, null);
             }
-#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-            StartImageJobAsync();
-#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
         }
         private bool startImageJob = false;
         private void StopImageJob()
@@ -165,30 +173,63 @@ namespace App2
 
             do
             {
-                if (_mediaCapture != null)
-                {
-                    VideoFrame snapShot = await _mediaCapture.GetPreviewFrameAsync(videoFrame);
-                    {
-                        // Collect the resulting frame
-                        SoftwareBitmap previewSoftwareBitmap = snapShot.SoftwareBitmap;
-
-                        // Add a simple green filter effect to the SoftwareBitmap
-                        EditPixels(previewSoftwareBitmap);
-
-                        SoftwareBitmap bitmapBGRA8 = SoftwareBitmap.Convert(previewSoftwareBitmap,
-                            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-
-                        var source = new SoftwareBitmapSource();
-                        await source.SetBitmapAsync(bitmapBGRA8);
-
-                        // Set the source of the Image control
-                        imageControl.Source = source;
-                        await Task.Delay(TimeSpan.FromMilliseconds(500));
-                    }
-                }
-
+                await TakePicture(videoFrame);
             }
             while (startImageJob);
+        }
+
+        private async Task TakePicture(VideoFrame videoFrame)
+        {
+            if (_mediaCapture != null)
+            {
+                VideoFrame snapShot = await _mediaCapture.GetPreviewFrameAsync(videoFrame);
+                {
+                    // Collect the resulting frame
+                    SoftwareBitmap previewSoftwareBitmap = snapShot.SoftwareBitmap;
+
+                    // Add a simple green filter effect to the SoftwareBitmap
+                    EditPixels(previewSoftwareBitmap);
+
+                    SoftwareBitmap bitmapBGRA8 = SoftwareBitmap.Convert(previewSoftwareBitmap,
+                        BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+
+                    var source = new SoftwareBitmapSource();
+                    await source.SetBitmapAsync(bitmapBGRA8);
+
+#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+                    SaveAsJpgAsync(bitmapBGRA8);
+#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+
+                    // Set the source of the Image control
+                    imageControl.Source = source;
+                    await Task.Delay(TimeSpan.FromMilliseconds(500));
+                }
+            }
+        }
+
+        public async Task SaveAsJpgAsync(SoftwareBitmap softwareBitmap)
+        {
+            StorageFolder storageFolder = KnownFolders.PicturesLibrary;
+            StorageFile storageFile = await storageFolder.CreateFileAsync($"{DateTime.Now.Year}.{DateTime.Now.Month}.{DateTime.Now.Day}-{DateTime.Now.Minute}.{DateTime.Now.Second}.jpg", CreationCollisionOption.GenerateUniqueName);
+
+            using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
+            {
+                WriteableBitmap bitmap = new WriteableBitmap(softwareBitmap.PixelWidth, softwareBitmap.PixelHeight);
+                softwareBitmap.CopyToBuffer(bitmap.PixelBuffer);
+
+                BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream);
+                Stream pixelStream = bitmap.PixelBuffer.AsStream();
+                byte[] pixels = new byte[pixelStream.Length];
+                await pixelStream.ReadAsync(pixels, 0, pixels.Length);
+
+                encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
+                                    (uint)bitmap.PixelWidth,
+                                    (uint)bitmap.PixelHeight,
+                                    96,
+                                    96,
+                                    pixels);
+                await encoder.FlushAsync();
+            }
         }
 
         public void ProcessOCR()
@@ -298,9 +339,9 @@ namespace App2
 
         }
 
-        private void Button_Click(object sender, RoutedEventArgs e)
+        private void Button_StartStopClick(object sender, RoutedEventArgs e)
         {
-            if(startImageJob)
+            if (startImageJob)
             {
                 StopImageJob();
             }
@@ -310,7 +351,16 @@ namespace App2
                 StartImageJobAsync();
 #pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
             }
-        
+
+        }
+        private async void Button_TakePictureClickAsync(object sender, RoutedEventArgs e)
+        {
+            // Get information about the preview
+            var previewProperties = _mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview) as VideoEncodingProperties;
+
+            // Create a video frame in the desired format for the preview frame
+            VideoFrame videoFrame = new VideoFrame(BitmapPixelFormat.Bgra8, (int)previewProperties.Width, (int)previewProperties.Height);
+            await TakePicture(videoFrame);
         }
     }
 }

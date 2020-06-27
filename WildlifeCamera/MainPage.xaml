@@ -8,13 +8,25 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid Background="Black">
+    <Grid Background="Yellow">
         <Grid.ColumnDefinitions>
             <ColumnDefinition />
             <ColumnDefinition />
         </Grid.ColumnDefinitions>
-        <CaptureElement Name="PreviewControl" Stretch="Uniform" Grid.Column="0"/>
-        <Button Grid.Column="0" Content="Take picture" Click="Button_Click" />
-        <Image x:Name="imageControl" Stretch="Uniform" Grid.Column="1"/>
+        <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <CaptureElement Grid.Column="0" Grid.Row="0" Name="PreviewControl" Stretch="Uniform" />
+        <Image Grid.Column="1" Grid.Row="0" x:Name="imageControl" Stretch="Uniform" />
+        <StackPanel Orientation="Horizontal" Grid.Row="1" Grid.ColumnSpan="2">
+            <Button Content="Stop/Start Picture" Click="Button_StartStopClick" />
+            <Button Content="Take Picture" Click="Button_TakePictureClickAsync" Foreground="DarkGreen" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Server Ip" />
+                <TextBox Text="" />
+            </StackPanel>
+        </StackPanel>
+
     </Grid>
 </Page>
