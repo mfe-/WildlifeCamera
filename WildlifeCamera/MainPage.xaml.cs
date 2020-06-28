@@ -40,10 +40,68 @@ namespace App2
             Window.Current.VisibilityChanged += Current_VisibilityChangedAsync;
         }
 
+        private static string PortNumber = "1337";
+        Windows.Networking.Sockets.StreamSocketListener streamSocketListener;
+        private async Task StartServer()
+        {
+            try
+            {
+                streamSocketListener = new Windows.Networking.Sockets.StreamSocketListener();
+
+                // The ConnectionReceived event is raised when connections are received.
+                streamSocketListener.ConnectionReceived += StreamSocketListener_ConnectionReceivedAsync;
+
+                // Start listening for incoming TCP connections on the specified port. You can specify any port that's not currently in use.
+                await streamSocketListener.BindServiceNameAsync(PortNumber);
+                Debug.WriteLine("server is listening...");
+            }
+            catch (Exception ex)
+            {
+                Windows.Networking.Sockets.SocketErrorStatus webErrorStatus = Windows.Networking.Sockets.SocketError.GetStatus(ex.GetBaseException().HResult);
+                Debug.WriteLine(webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message);
+            }
+        }
+
+        private async void StreamSocketListener_ConnectionReceivedAsync(Windows.Networking.Sockets.StreamSocketListener sender, Windows.Networking.Sockets.StreamSocketListenerConnectionReceivedEventArgs args)
+        {
+            string request;
+            using (var streamReader = new StreamReader(args.Socket.InputStream.AsStreamForRead()))
+            {
+                request = await streamReader.ReadLineAsync();
+            }
+            //if client send a take picture command
+            if (request == nameof(TakePicture))
+            {
+                Button_TakePictureClickAsync(sender, new RoutedEventArgs());
+            }
+            //await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => this.serverListBox.Items.Add(string.Format("server received the request: \"{0}\"", request)));
+            Debug.WriteLine(string.Format("server received the request: \"{0}\"", request));
+            // Echo the request back as the response.
+            using (Stream outputStream = args.Socket.OutputStream.AsStreamForWrite())
+            {
+                using (var streamWriter = new StreamWriter(outputStream))
+                {
+                    await streamWriter.WriteLineAsync(request);
+                    await streamWriter.FlushAsync();
+                }
+            }
+            Debug.WriteLine(string.Format("server sent back the response: \"{0}\"", request));
+
+            sender.Dispose();
+
+            Debug.WriteLine("server closed its socket");
+
+        }
+
         private async void Current_VisibilityChangedAsync(object sender, VisibilityChangedEventArgs e)
         {
             //await CleanupCameraAsync();
-            StopImageJob();
+            if (!e.Visible)
+            {
+                StopImageJob();
+                streamSocketListener?.Dispose();
+            }
+
         }
 
         private async void MainPage_Loaded(object sender, RoutedEventArgs e)
@@ -52,6 +110,7 @@ namespace App2
             {
                 await InitializeCameraAsync();
                 await StartPreviewAsync();
+                await StartServer();
             }
             catch (ArgumentException ex)
             {
