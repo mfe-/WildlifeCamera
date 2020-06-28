@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,7 @@ using Windows.Media.Capture;
 using Windows.Media.MediaProperties;
 using Windows.Networking;
 using Windows.Networking.Connectivity;
+using Windows.Networking.Sockets;
 using Windows.Storage;
 using Windows.Storage.Streams;
 using Windows.System.Display;
@@ -64,6 +66,7 @@ namespace App2
             }
         }
 
+        private List<StreamSocketListener> senderList = new List<StreamSocketListener>();
         private async void StreamSocketListener_ConnectionReceivedAsync(Windows.Networking.Sockets.StreamSocketListener sender, Windows.Networking.Sockets.StreamSocketListenerConnectionReceivedEventArgs args)
         {
             string request;
@@ -72,13 +75,27 @@ namespace App2
                 request = await streamReader.ReadLineAsync();
             }
             //if client send a take picture command
+            TaskCompletionSource<IRandomAccessStream> taskCompletionSource = new TaskCompletionSource<IRandomAccessStream>();
             if (request == nameof(TakePicture))
             {
                 await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
-                   await TakePictureAsync()
-                );
+                {
+                    try
+                    {
+                        SoftwareBitmap softwareBitmap = await TakePictureAsync();
+                        IRandomAccessStream randomAccessStream = await SaveAsJpgMemoryStreamAsync(softwareBitmap);
+                        taskCompletionSource.TrySetResult(randomAccessStream);
+                    }
+                    catch (Exception e)
+                    {
+                        taskCompletionSource.SetException(e);
+                    }
+                });
             }
-            //await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => this.serverListBox.Items.Add(string.Format("server received the request: \"{0}\"", request)));
+            IRandomAccessStream imageRandomAccessStream = await taskCompletionSource.Task;
+
+            //await SaveJpgAsFile(imageRandomAccessStream);
+
             Debug.WriteLine(string.Format("server received the request: \"{0}\"", request));
             // Echo the request back as the response.
             using (Stream outputStream = args.Socket.OutputStream.AsStreamForWrite())
@@ -161,6 +178,14 @@ namespace App2
                 Debug.WriteLine(webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message);
             }
         }
+        private static async Task<IRandomAccessStreamReference> ConvertToRandomAccessStream(Stream memoryStream)
+        {
+            var randomAccessStream = new InMemoryRandomAccessStream();
+            var outputStream = randomAccessStream.GetOutputStreamAt(0);
+            await RandomAccessStream.CopyAndCloseAsync(memoryStream.AsInputStream(), outputStream);
+            var result = RandomAccessStreamReference.CreateFromStream(randomAccessStream);
+            return result;
+        }
         private async void Button_SendTakePictureCommandToServerAsync(object sender, RoutedEventArgs e)
         {
             await StartClient();
@@ -171,6 +196,10 @@ namespace App2
             if (!e.Visible)
             {
                 StopImageJob();
+                foreach (var senderSocket in senderList)
+                {
+                    senderSocket.Dispose();
+                }
                 streamSocketListener?.Dispose();
             }
 
@@ -307,12 +336,26 @@ namespace App2
 
             do
             {
-                await TakePicture(videoFrame);
+                SoftwareBitmap bitmapBGRA8 = await TakePicture(videoFrame);
+                await SetImageControl(bitmapBGRA8);
+#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+                SaveJpgAsFile(bitmapBGRA8);
+#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+
+                await Task.Delay(TimeSpan.FromMilliseconds(500));
             }
             while (startImageJob);
         }
 
-        private async Task TakePicture(VideoFrame videoFrame)
+        private async Task SetImageControl(SoftwareBitmap bitmapBGRA8)
+        {
+            var source = new SoftwareBitmapSource();
+            await source.SetBitmapAsync(bitmapBGRA8);
+            // Set the source of the Image control
+            imageControl.Source = source;
+        }
+
+        private async Task<SoftwareBitmap> TakePicture(VideoFrame videoFrame)
         {
             if (_mediaCapture != null)
             {
@@ -326,44 +369,68 @@ namespace App2
 
                     SoftwareBitmap bitmapBGRA8 = SoftwareBitmap.Convert(previewSoftwareBitmap,
                         BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                    return bitmapBGRA8;
 
-                    var source = new SoftwareBitmapSource();
-                    await source.SetBitmapAsync(bitmapBGRA8);
+                }
+            }
+            else
+            {
+                throw new InvalidOperationException($"{nameof(_mediaCapture)} is null. Is cameria initialized?");
+            }
+        }
 
-#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-                    SaveAsJpgAsync(bitmapBGRA8);
-#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+        public async Task SaveJpgAsFile(SoftwareBitmap softwareBitmap)
+        {
+            StorageFile storageFile = await GenerateStorageFile();
 
-                    // Set the source of the Image control
-                    imageControl.Source = source;
-                    await Task.Delay(TimeSpan.FromMilliseconds(500));
+            using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
+            {
+                using (IRandomAccessStream memoryStream = await SaveAsJpgMemoryStreamAsync(softwareBitmap))
+                {
+                    await RandomAccessStream.CopyAndCloseAsync(memoryStream, stream);
+                }
+            }
+        }
+        public async Task SaveJpgAsFile(IRandomAccessStream imageStream)
+        {
+            StorageFile storageFile = await GenerateStorageFile();
+
+            using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
+            {
+                using (IRandomAccessStream memoryStream = imageStream)
+                {
+                    await RandomAccessStream.CopyAndCloseAsync(memoryStream, stream);
                 }
             }
         }
 
-        public async Task SaveAsJpgAsync(SoftwareBitmap softwareBitmap)
+        private async Task<StorageFile> GenerateStorageFile()
         {
             StorageFolder storageFolder = KnownFolders.PicturesLibrary;
             StorageFile storageFile = await storageFolder.CreateFileAsync($"{DateTime.Now.Year}.{DateTime.Now.Month}.{DateTime.Now.Day}-{DateTime.Now.Minute}.{DateTime.Now.Second}.jpg", CreationCollisionOption.GenerateUniqueName);
+            return storageFile;
+        }
 
-            using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
-            {
-                WriteableBitmap bitmap = new WriteableBitmap(softwareBitmap.PixelWidth, softwareBitmap.PixelHeight);
-                softwareBitmap.CopyToBuffer(bitmap.PixelBuffer);
+        public async Task<IRandomAccessStream> SaveAsJpgMemoryStreamAsync(SoftwareBitmap softwareBitmap)
+        {
+            var stream = new InMemoryRandomAccessStream();
 
-                BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream);
-                Stream pixelStream = bitmap.PixelBuffer.AsStream();
-                byte[] pixels = new byte[pixelStream.Length];
-                await pixelStream.ReadAsync(pixels, 0, pixels.Length);
+            WriteableBitmap bitmap = new WriteableBitmap(softwareBitmap.PixelWidth, softwareBitmap.PixelHeight);
+            softwareBitmap.CopyToBuffer(bitmap.PixelBuffer);
 
-                encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
-                                    (uint)bitmap.PixelWidth,
-                                    (uint)bitmap.PixelHeight,
-                                    96,
-                                    96,
-                                    pixels);
-                await encoder.FlushAsync();
-            }
+            BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream);
+            Stream pixelStream = bitmap.PixelBuffer.AsStream();
+            byte[] pixels = new byte[pixelStream.Length];
+            await pixelStream.ReadAsync(pixels, 0, pixels.Length);
+
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
+                                (uint)bitmap.PixelWidth,
+                                (uint)bitmap.PixelHeight,
+                                96,
+                                96,
+                                pixels);
+            await encoder.FlushAsync();
+            return stream;
         }
 
         public void ProcessOCR()
@@ -489,17 +556,24 @@ namespace App2
         }
         private async void Button_TakePictureClickAsync(object sender, RoutedEventArgs e)
         {
-            await TakePictureAsync();
+            SoftwareBitmap softwareBitmap = await TakePictureAsync();
+            await SetImageControl(softwareBitmap);
+
+#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+            SaveJpgAsFile(softwareBitmap);
+#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
         }
 
-        private async Task TakePictureAsync()
+        private async Task<SoftwareBitmap> TakePictureAsync()
         {
             // Get information about the preview
             var previewProperties = _mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview) as VideoEncodingProperties;
 
             // Create a video frame in the desired format for the preview frame
             VideoFrame videoFrame = new VideoFrame(BitmapPixelFormat.Bgra8, (int)previewProperties.Width, (int)previewProperties.Height);
-            await TakePicture(videoFrame);
+            SoftwareBitmap bitmapBGRA8 = await TakePicture(videoFrame);
+            return bitmapBGRA8;
+
         }
     }
 }
