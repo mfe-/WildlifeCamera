@@ -8,7 +8,7 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid Background="Yellow">
+    <Grid Background="LightBlue">
         <Grid.ColumnDefinitions>
             <ColumnDefinition />
             <ColumnDefinition />
@@ -24,7 +24,8 @@
             <Button Content="Take Picture" Click="Button_TakePictureClickAsync" Foreground="DarkGreen" />
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="Server Ip" />
-                <TextBox Text="" />
+                <TextBox x:Name="texBoxIp"  Text="localhost" />
+                <Button Content="Send Take Picture Command" Click="Button_SendTakePictureCommandToServerAsync" />
             </StackPanel>
         </StackPanel>
 

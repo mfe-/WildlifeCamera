@@ -9,6 +9,8 @@ using Windows.Graphics.Imaging;
 using Windows.Media;
 using Windows.Media.Capture;
 using Windows.Media.MediaProperties;
+using Windows.Networking;
+using Windows.Networking.Connectivity;
 using Windows.Storage;
 using Windows.Storage.Streams;
 using Windows.System.Display;
@@ -41,7 +43,7 @@ namespace App2
         }
 
         private static string PortNumber = "1337";
-        Windows.Networking.Sockets.StreamSocketListener streamSocketListener;
+        private Windows.Networking.Sockets.StreamSocketListener streamSocketListener;
         private async Task StartServer()
         {
             try
@@ -72,7 +74,9 @@ namespace App2
             //if client send a take picture command
             if (request == nameof(TakePicture))
             {
-                Button_TakePictureClickAsync(sender, new RoutedEventArgs());
+                await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
+                   await TakePictureAsync()
+                );
             }
             //await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => this.serverListBox.Items.Add(string.Format("server received the request: \"{0}\"", request)));
             Debug.WriteLine(string.Format("server received the request: \"{0}\"", request));
@@ -92,7 +96,75 @@ namespace App2
             Debug.WriteLine("server closed its socket");
 
         }
+        private string GetLocalIp()
+        {
+            var icp = NetworkInformation.GetInternetConnectionProfile();
 
+            foreach (HostName localHostName in NetworkInformation.GetHostNames())
+            {
+                if (localHostName.IPInformation != null)
+                {
+                    if (localHostName.Type == HostNameType.Ipv4 && localHostName.ToString().Contains("0"))
+                    {
+                        return localHostName.ToString();
+                    }
+                }
+            }
+
+            // the ip address
+            return "ip not found";
+        }
+        private async Task StartClient()
+        {
+            try
+            {
+                string ip = texBoxIp.Text;
+                var hostName = new Windows.Networking.HostName(ip);
+                // Create the StreamSocket and establish a connection to the echo server.
+                using (var streamSocket = new Windows.Networking.Sockets.StreamSocket())
+                {
+                    // The server hostname that we will be establishing a connection to. In this example, the server and client are in the same process.
+
+                    await streamSocket.ConnectAsync(hostName, PortNumber);
+
+
+                    // Send a request to the echo server.
+                    string request = nameof(TakePicture);
+                    using (Stream outputStream = streamSocket.OutputStream.AsStreamForWrite())
+                    {
+                        using (var streamWriter = new StreamWriter(outputStream))
+                        {
+                            await streamWriter.WriteLineAsync(request);
+                            await streamWriter.FlushAsync();
+                        }
+                    }
+
+
+                    // Read data from the echo server.
+                    string response;
+                    using (Stream inputStream = streamSocket.InputStream.AsStreamForRead())
+                    {
+                        using (StreamReader streamReader = new StreamReader(inputStream))
+                        {
+                            response = await streamReader.ReadLineAsync();
+                        }
+                    }
+
+                    Debug.WriteLine(string.Format("client received the response: \"{0}\" ", response));
+                }
+
+                Debug.WriteLine("client closed its socket");
+            }
+            catch (Exception ex)
+            {
+                Windows.Networking.Sockets.SocketErrorStatus webErrorStatus = Windows.Networking.Sockets.SocketError.GetStatus(ex.GetBaseException().HResult);
+                Debug.WriteLine(webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message);
+            }
+        }
+        private async void Button_SendTakePictureCommandToServerAsync(object sender, RoutedEventArgs e)
+        {
+            await StartClient();
+        }
         private async void Current_VisibilityChangedAsync(object sender, VisibilityChangedEventArgs e)
         {
             //await CleanupCameraAsync();
@@ -110,6 +182,9 @@ namespace App2
             {
                 await InitializeCameraAsync();
                 await StartPreviewAsync();
+
+                texBoxIp.Text = GetLocalIp();
+
                 await StartServer();
             }
             catch (ArgumentException ex)
@@ -247,7 +322,7 @@ namespace App2
                     SoftwareBitmap previewSoftwareBitmap = snapShot.SoftwareBitmap;
 
                     // Add a simple green filter effect to the SoftwareBitmap
-                    EditPixels(previewSoftwareBitmap);
+                    //EditPixels(previewSoftwareBitmap);
 
                     SoftwareBitmap bitmapBGRA8 = SoftwareBitmap.Convert(previewSoftwareBitmap,
                         BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
@@ -413,6 +488,11 @@ namespace App2
 
         }
         private async void Button_TakePictureClickAsync(object sender, RoutedEventArgs e)
+        {
+            await TakePictureAsync();
+        }
+
+        private async Task TakePictureAsync()
         {
             // Get information about the preview
             var previewProperties = _mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview) as VideoEncodingProperties;
