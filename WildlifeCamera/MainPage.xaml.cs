@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text;
 using System.Threading.Tasks;
 using Windows.Devices.Enumeration;
 using Windows.Graphics.Imaging;
@@ -53,7 +54,7 @@ namespace App2
                 streamSocketListener = new Windows.Networking.Sockets.StreamSocketListener();
 
                 // The ConnectionReceived event is raised when connections are received.
-                streamSocketListener.ConnectionReceived += StreamSocketListener_ConnectionReceivedAsync;
+                streamSocketListener.ConnectionReceived += ServerStreamSocketListener_ConnectionReceivedAsync;
 
                 // Start listening for incoming TCP connections on the specified port. You can specify any port that's not currently in use.
                 await streamSocketListener.BindServiceNameAsync(PortNumber);
@@ -67,50 +68,82 @@ namespace App2
         }
 
         private List<StreamSocketListener> senderList = new List<StreamSocketListener>();
-        private async void StreamSocketListener_ConnectionReceivedAsync(Windows.Networking.Sockets.StreamSocketListener sender, Windows.Networking.Sockets.StreamSocketListenerConnectionReceivedEventArgs args)
+        private async void ServerStreamSocketListener_ConnectionReceivedAsync(StreamSocketListener sender, StreamSocketListenerConnectionReceivedEventArgs args)
         {
-            string request;
-            using (var streamReader = new StreamReader(args.Socket.InputStream.AsStreamForRead()))
+            using (DataReader reader = new DataReader(args.Socket.InputStream))
             {
-                request = await streamReader.ReadLineAsync();
-            }
-            //if client send a take picture command
-            TaskCompletionSource<IRandomAccessStream> taskCompletionSource = new TaskCompletionSource<IRandomAccessStream>();
-            if (request == nameof(TakePicture))
-            {
-                await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
-                {
-                    try
-                    {
-                        SoftwareBitmap softwareBitmap = await TakePictureAsync();
-                        IRandomAccessStream randomAccessStream = await SaveAsJpgMemoryStreamAsync(softwareBitmap);
-                        taskCompletionSource.TrySetResult(randomAccessStream);
-                    }
-                    catch (Exception e)
-                    {
-                        taskCompletionSource.SetException(e);
-                    }
-                });
-            }
-            IRandomAccessStream imageRandomAccessStream = await taskCompletionSource.Task;
+                string request = "";
 
-            //await SaveJpgAsFile(imageRandomAccessStream);
-
-            Debug.WriteLine(string.Format("server received the request: \"{0}\"", request));
-            // Echo the request back as the response.
-            using (Stream outputStream = args.Socket.OutputStream.AsStreamForWrite())
-            {
-                using (var streamWriter = new StreamWriter(outputStream))
+                using (var streamReader = new StreamReader(args.Socket.InputStream.AsStreamForRead()))
                 {
-                    await streamWriter.WriteLineAsync(request);
-                    await streamWriter.FlushAsync();
+                    request = await streamReader.ReadLineAsync();
                 }
+
+                //if client send a take picture command
+                TaskCompletionSource<Stream> taskCompletionSource = new TaskCompletionSource<Stream>();
+                if (request == nameof(TakePicture))
+                {
+                    await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
+                    {
+                        try
+                        {
+                            SoftwareBitmap softwareBitmap = await TakePictureAsync();
+                            IRandomAccessStream randomAccessStream = await SaveAsJpgMemoryStreamAsync(softwareBitmap);
+                            var stream = randomAccessStream.AsStreamForRead();
+                            taskCompletionSource.TrySetResult(stream);
+                        }
+                        catch (Exception e)
+                        {
+                            taskCompletionSource.SetException(e);
+                        }
+                    });
+                }
+                Stream imageStream = await taskCompletionSource.Task;
+                MemoryStream memoryStream = new MemoryStream();
+                imageStream.CopyTo(memoryStream);
+                string imagebase64 = Convert.ToBase64String(memoryStream.ToArray());
+                imagebase64 = $"{imagebase64}{Environment.NewLine}";
+                Debug.WriteLine($"server received the request: {request}");
+                int imagelengt = imagebase64.Length;
+                Debug.WriteLine($"server sending {imagelengt}");
+
+                Debug.WriteLine($"{Environment.NewLine}{imagebase64}{Environment.NewLine}");
+                int position = 0;
+                int step = 100;
+                Stream outputStream = args.Socket.OutputStream.AsStreamForWrite();
+                var streamWriter = new StreamWriter(outputStream);
+                do
+                {
+                    // Echo the request back as the response.
+
+                    int length = position + step;
+                    if (length > imagelengt)
+                    {
+                        int dif = length - imagelengt;
+                        step = dif;
+                        if ((position + step) > imagelengt)
+                        {
+                            step = imagelengt - position;
+                        }
+                    }
+                    string requests = imagebase64.Substring(position, step);
+
+                    await streamWriter.WriteLineAsync(requests);
+                    await streamWriter.FlushAsync();
+                    position += step;
+                }
+                while (position < imagelengt);
+                streamWriter.Dispose();
+                outputStream.Dispose();
+
+
+                Debug.WriteLine(string.Format("server sent back the response: \"{0}\"", request));
+
+                sender.Dispose();
+
+                Debug.WriteLine("server closed its socket");
             }
-            Debug.WriteLine(string.Format("server sent back the response: \"{0}\"", request));
 
-            sender.Dispose();
-
-            Debug.WriteLine("server closed its socket");
 
         }
         private string GetLocalIp()
@@ -156,18 +189,38 @@ namespace App2
                         }
                     }
 
-
                     // Read data from the echo server.
-                    string response;
-                    using (Stream inputStream = streamSocket.InputStream.AsStreamForRead())
+                    StringBuilder responseStringBuilder = new StringBuilder();
+                    bool finished = false;
+                    Stream inputStream = streamSocket.InputStream.AsStreamForRead();
+                    StreamReader streamReader = new StreamReader(inputStream);
+                    do
                     {
-                        using (StreamReader streamReader = new StreamReader(inputStream))
+
+                        string resp = await streamReader.ReadLineAsync();
+                        if (String.IsNullOrEmpty(resp))
                         {
-                            response = await streamReader.ReadLineAsync();
+                            finished = true;
+                        }
+                        else
+                        {
+                            responseStringBuilder.Append(resp);
                         }
                     }
+                    while (!finished);
 
-                    Debug.WriteLine(string.Format("client received the response: \"{0}\" ", response));
+                    streamReader.Dispose();
+                    inputStream.Dispose();
+
+                    Debug.WriteLine(string.Format("client received the response: \"{0}\" ", responseStringBuilder));
+                    MemoryStream memoryStream = new MemoryStream();
+                    byte[] imageByte = Convert.FromBase64String(responseStringBuilder.ToString());
+                    memoryStream.Write(imageByte, 0, imageByte.Length);
+                   
+                    BitmapDecoder bitmapDecoder = await BitmapDecoder.CreateAsync(memoryStream.AsRandomAccessStream());
+                    SoftwareBitmap softwareBitmap = await bitmapDecoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                    await SetImageControl(softwareBitmap);
+
                 }
 
                 Debug.WriteLine("client closed its socket");
@@ -177,14 +230,6 @@ namespace App2
                 Windows.Networking.Sockets.SocketErrorStatus webErrorStatus = Windows.Networking.Sockets.SocketError.GetStatus(ex.GetBaseException().HResult);
                 Debug.WriteLine(webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message);
             }
-        }
-        private static async Task<IRandomAccessStreamReference> ConvertToRandomAccessStream(Stream memoryStream)
-        {
-            var randomAccessStream = new InMemoryRandomAccessStream();
-            var outputStream = randomAccessStream.GetOutputStreamAt(0);
-            await RandomAccessStream.CopyAndCloseAsync(memoryStream.AsInputStream(), outputStream);
-            var result = RandomAccessStreamReference.CreateFromStream(randomAccessStream);
-            return result;
         }
         private async void Button_SendTakePictureCommandToServerAsync(object sender, RoutedEventArgs e)
         {
