@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Get.the.solution.Image.Manipulation.Service.UWP;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -96,7 +97,7 @@ namespace WildlifeCamera
                         try
                         {
                             SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
-                            IRandomAccessStream randomAccessStream = await SaveAsJpgMemoryStreamAsync(softwareBitmap);
+                            IRandomAccessStream randomAccessStream = await softwareBitmap.SoftwareBitmapToRandomAccesStreamAsync();
                             var stream = randomAccessStream.AsStreamForRead();
                             taskCompletionSource.TrySetResult(stream);
                         }
@@ -223,7 +224,7 @@ namespace WildlifeCamera
                     SoftwareBitmap softwareBitmap = await MemoryStreamToSoftwareBitmapAsync(memoryStream);
                     await SetImageControl(softwareBitmap);
 
-                    await SaveJpgAsFile(softwareBitmap);
+                    await SaveJpgAsFileAsync(softwareBitmap);
                     memoryStream.Dispose();
                 }
 
@@ -335,7 +336,7 @@ namespace WildlifeCamera
                 SoftwareBitmap bitmapBGRA8 = await _mediaCaptureService.TakePictureAsync(EditPixels);
                 await SetImageControl(bitmapBGRA8);
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-                SaveJpgAsFile(bitmapBGRA8);
+                SaveJpgAsFileAsync(bitmapBGRA8);
 #pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
 
                 await Task.Delay(TimeSpan.FromMilliseconds(500));
@@ -353,19 +354,19 @@ namespace WildlifeCamera
 
 
 
-        public async Task SaveJpgAsFile(SoftwareBitmap softwareBitmap)
+        public async Task SaveJpgAsFileAsync(SoftwareBitmap softwareBitmap)
         {
             StorageFile storageFile = await GenerateStorageFile();
 
             using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
             {
-                using (IRandomAccessStream memoryStream = await SaveAsJpgMemoryStreamAsync(softwareBitmap))
+                using (IRandomAccessStream memoryStream = await softwareBitmap.SoftwareBitmapToRandomAccesStreamAsync())
                 {
                     await RandomAccessStream.CopyAndCloseAsync(memoryStream, stream);
                 }
             }
         }
-        public async Task SaveJpgAsFile(IRandomAccessStream imageStream)
+        public async Task SaveJpgAsFileAsync(IRandomAccessStream imageStream)
         {
             StorageFile storageFile = await GenerateStorageFile();
 
@@ -385,27 +386,7 @@ namespace WildlifeCamera
             return storageFile;
         }
 
-        public async Task<IRandomAccessStream> SaveAsJpgMemoryStreamAsync(SoftwareBitmap softwareBitmap)
-        {
-            var stream = new InMemoryRandomAccessStream();
-
-            WriteableBitmap bitmap = new WriteableBitmap(softwareBitmap.PixelWidth, softwareBitmap.PixelHeight);
-            softwareBitmap.CopyToBuffer(bitmap.PixelBuffer);
-
-            BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream);
-            Stream pixelStream = bitmap.PixelBuffer.AsStream();
-            byte[] pixels = new byte[pixelStream.Length];
-            await pixelStream.ReadAsync(pixels, 0, pixels.Length);
-
-            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
-                                (uint)bitmap.PixelWidth,
-                                (uint)bitmap.PixelHeight,
-                                96,
-                                96,
-                                pixels);
-            await encoder.FlushAsync();
-            return stream;
-        }
+ 
 
         public void ProcessOCR()
         {
@@ -529,7 +510,7 @@ namespace WildlifeCamera
             await SetImageControl(softwareBitmap);
 
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-            SaveJpgAsFile(softwareBitmap);
+            SaveJpgAsFileAsync(softwareBitmap);
 #pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
         }
     }

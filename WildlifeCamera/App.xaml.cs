@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Get.the.solution.Image.Manipulation.Service.UWP;
+using System;
 using Unity;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
