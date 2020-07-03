@@ -1,0 +1,3 @@
+[submodule "Get.the.solution.ImageCore"]
+	path = Get.the.solution.ImageCore
+	url = https://github.com/mfe-/Get.the.solution.ImageCore.git
