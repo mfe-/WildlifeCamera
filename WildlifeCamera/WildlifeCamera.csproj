@@ -120,6 +120,7 @@
       <SubType>Designer</SubType>
     </AppxManifest>
     <None Include="App1_TemporaryKey.pfx" />
+    <None Include="Readme.md" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Properties\Default.rd.xml" />
@@ -155,6 +156,12 @@
     <PackageReference Include="Unity.Container">
       <Version>5.11.8</Version>
     </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ImageCore\Image.Manipulation.Service.UWP\Get.the.solution.Image.Manipulation.Service.UWP.csproj">
+      <Project>{3e2824fb-061e-4001-8347-d7345ab79834}</Project>
+      <Name>Get.the.solution.Image.Manipulation.Service.UWP</Name>
+    </ProjectReference>
   </ItemGroup>
   <PropertyGroup Condition=" '$(VisualStudioVersion)' == '' or '$(VisualStudioVersion)' &lt; '14.0' ">
     <VisualStudioVersion>14.0</VisualStudioVersion>

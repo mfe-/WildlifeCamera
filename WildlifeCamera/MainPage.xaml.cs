@@ -483,6 +483,7 @@ namespace WildlifeCamera
         private async void Current_ResumingAsync(object sender, object e)
         {
             await _mediaCaptureService.InitializeCameraAsync();
+            await StartPreviewAsync();
         }
         private async Task CleanupAsync()
         {
@@ -493,16 +494,13 @@ namespace WildlifeCamera
 
                 _mediaCaptureService?.MediaCapture?.StopPreviewAsync();
 
-                await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-                {
-                    PreviewControl.Source = null;
-                    if (_displayRequest != null)
-                    {
-                        _displayRequest.RequestRelease();
-                    }
-                });
-
                 await _mediaCaptureService.CleanupCameraAsync();
+
+                PreviewControl.Source = null;
+                if (_displayRequest != null)
+                {
+                    _displayRequest.RequestRelease();
+                }
             }
             catch (Exception e)
             {
