@@ -2,11 +2,10 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
-using System.Text;
 using System.Threading.Tasks;
-using Windows.Devices.Enumeration;
+using Unity;
+using Windows.Foundation.Metadata;
 using Windows.Graphics.Imaging;
 using Windows.Media;
 using Windows.Media.Capture;
@@ -26,27 +25,36 @@ using Windows.UI.Xaml.Navigation;
 
 // The Blank Page item template is documented at https://go.microsoft.com/fwlink/?LinkId=402352&clcid=0x409
 
-namespace App2
+namespace WildlifeCamera
 {
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a Frame.
     /// </summary>
     public sealed partial class MainPage : Page
     {
-        // MediaCapture and its state variables
-        private MediaCapture _mediaCapture;
+        private IUnityContainer _UnityContainer;
+        private SettingsService _SettingsService;
+        private MediaCaptureService _mediaCaptureService;
         // Prevent the screen from sleeping while the camera is running
         private readonly DisplayRequest _displayRequest = new DisplayRequest();
+
         public MainPage()
         {
             this.InitializeComponent();
             Loaded += MainPage_Loaded;
             Application.Current.Suspending += Current_SuspendingAsync;
+            Application.Current.Resuming += Current_ResumingAsync;
             Window.Current.VisibilityChanged += Current_VisibilityChangedAsync;
+
+            if (ApiInformation.IsTypePresent("Windows.Phone.UI.Input.HardwareButtons"))
+            {
+                //HardwareButtons.CameraHalfPressed += HardwareButtons_CameraHalfPressed;
+                //HardwareButtons.CameraPressed += HardwareButtons_CameraPressed;
+            }
         }
 
         private static string PortNumber = "1337";
-        private Windows.Networking.Sockets.StreamSocketListener streamSocketListener;
+        private StreamSocketListener streamSocketListener;
         private async Task StartServer()
         {
             try
@@ -81,13 +89,13 @@ namespace App2
 
                 //if client send a take picture command
                 TaskCompletionSource<Stream> taskCompletionSource = new TaskCompletionSource<Stream>();
-                if (request == nameof(TakePicture))
+                if (request == "TakePicture")
                 {
                     await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
                     {
                         try
                         {
-                            SoftwareBitmap softwareBitmap = await TakePictureAsync();
+                            SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
                             IRandomAccessStream randomAccessStream = await SaveAsJpgMemoryStreamAsync(softwareBitmap);
                             var stream = randomAccessStream.AsStreamForRead();
                             taskCompletionSource.TrySetResult(stream);
@@ -179,7 +187,7 @@ namespace App2
 
 
                     // Send a request to the echo server.
-                    string request = nameof(TakePicture);
+                    string request = "TakePicture";
                     using (Stream outputStream = streamSocket.OutputStream.AsStreamForWrite())
                     {
                         using (var streamWriter = new StreamWriter(outputStream))
@@ -190,13 +198,12 @@ namespace App2
                     }
 
                     // Read data from the echo server.
-                    StringBuilder responseStringBuilder = new StringBuilder();
+                    MemoryStream memoryStream = new MemoryStream();
                     bool finished = false;
                     Stream inputStream = streamSocket.InputStream.AsStreamForRead();
                     StreamReader streamReader = new StreamReader(inputStream);
                     do
                     {
-
                         string resp = await streamReader.ReadLineAsync();
                         if (String.IsNullOrEmpty(resp))
                         {
@@ -204,7 +211,8 @@ namespace App2
                         }
                         else
                         {
-                            responseStringBuilder.Append(resp);
+                            byte[] b = Convert.FromBase64String(resp);
+                            memoryStream.Write(b, 0, b.Length);
                         }
                     }
                     while (!finished);
@@ -212,15 +220,11 @@ namespace App2
                     streamReader.Dispose();
                     inputStream.Dispose();
 
-                    Debug.WriteLine(string.Format("client received the response: \"{0}\" ", responseStringBuilder));
-                    MemoryStream memoryStream = new MemoryStream();
-                    byte[] imageByte = Convert.FromBase64String(responseStringBuilder.ToString());
-                    memoryStream.Write(imageByte, 0, imageByte.Length);
-                   
-                    BitmapDecoder bitmapDecoder = await BitmapDecoder.CreateAsync(memoryStream.AsRandomAccessStream());
-                    SoftwareBitmap softwareBitmap = await bitmapDecoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                    SoftwareBitmap softwareBitmap = await MemoryStreamToSoftwareBitmapAsync(memoryStream);
                     await SetImageControl(softwareBitmap);
 
+                    await SaveJpgAsFile(softwareBitmap);
+                    memoryStream.Dispose();
                 }
 
                 Debug.WriteLine("client closed its socket");
@@ -231,6 +235,14 @@ namespace App2
                 Debug.WriteLine(webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message);
             }
         }
+
+        private static async Task<SoftwareBitmap> MemoryStreamToSoftwareBitmapAsync(MemoryStream memoryStream)
+        {
+            BitmapDecoder bitmapDecoder = await BitmapDecoder.CreateAsync(memoryStream.AsRandomAccessStream());
+            SoftwareBitmap softwareBitmap = await bitmapDecoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            return softwareBitmap;
+        }
+
         private async void Button_SendTakePictureCommandToServerAsync(object sender, RoutedEventArgs e)
         {
             await StartClient();
@@ -254,7 +266,11 @@ namespace App2
         {
             try
             {
-                await InitializeCameraAsync();
+                _UnityContainer = (Application.Current as App).UnityContainer;
+                _SettingsService = _UnityContainer.Resolve<SettingsService>();
+                _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
+
+                await _mediaCaptureService.InitializeCameraAsync();
                 await StartPreviewAsync();
 
                 texBoxIp.Text = GetLocalIp();
@@ -274,68 +290,6 @@ namespace App2
             }
         }
         /// <summary>
-        /// Queries the available video capture devices to try and find one mounted on the desired panel
-        /// </summary>
-        /// <param name="desiredPanel">The panel on the device that the desired camera is mounted on</param>
-        /// <returns>A DeviceInformation instance with a reference to the camera mounted on the desired panel if available,
-        ///          any other camera if not, or null if no camera is available.</returns>
-        private static async Task<DeviceInformation> FindCameraDeviceByPanelAsync(Windows.Devices.Enumeration.Panel desiredPanel)
-        {
-            // Get available devices for capturing pictures
-            var allVideoDevices = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
-
-            // Get the desired camera by panel
-            DeviceInformation desiredDevice = allVideoDevices.FirstOrDefault(x => x.EnclosureLocation != null && x.EnclosureLocation.Panel == desiredPanel);
-
-            // If there is no device mounted on the desired panel, return the first device found
-            return desiredDevice ?? allVideoDevices.FirstOrDefault();
-        }
-        private async Task InitializeCameraAsync()
-        {
-            //todo semaphore
-            if (_mediaCapture == null)
-            {
-                // Attempt to get the back camera if one is available, but use any camera device if not
-                var cameraDevice = await FindCameraDeviceByPanelAsync(Windows.Devices.Enumeration.Panel.Back);
-                if (cameraDevice == null)
-                {
-                    Debug.WriteLine("No camera device found!");
-                    throw new ArgumentException(nameof(cameraDevice), "No camera device found!");
-                }
-
-                // Create MediaCapture and its settings
-                _mediaCapture = new MediaCapture();
-
-                // Register for a notification when something goes wrong
-                _mediaCapture.Failed += MediaCapture_Failed;
-
-                var settings = new MediaCaptureInitializationSettings
-                {
-                    VideoDeviceId = cameraDevice.Id,
-                    StreamingCaptureMode = StreamingCaptureMode.Video
-                };
-
-                // Initialize MediaCapture
-                try
-                {
-                    await _mediaCapture.InitializeAsync(settings);
-                }
-                catch (UnauthorizedAccessException u)
-                {
-                    //capability microphone and webcam is required
-                    Debug.WriteLine("The app was denied access to the camera");
-                    throw;
-                }
-            }
-        }
-        private void MediaCapture_Failed(MediaCapture sender, MediaCaptureFailedEventArgs errorEventArgs)
-        {
-            MessageDialog dialog = new MessageDialog("No camera device found!", "Information");
-#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-            dialog.ShowAsync();
-#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-        }
-        /// <summary>
         /// Starts the preview and adjusts it for for rotation and mirroring after making a request to keep the screen on and unlocks the UI
         /// </summary>
         /// <returns></returns>
@@ -350,20 +304,21 @@ namespace App2
             //_systemMediaControls.PropertyChanged += SystemMediaControls_PropertyChanged;
 
             // Set the preview source in the UI and mirror it if necessary
-            PreviewControl.Source = _mediaCapture;
+            PreviewControl.Source = _mediaCaptureService.MediaCapture;
             PreviewControl.FlowDirection = FlowDirection.LeftToRight;
 
             // Start the preview
-            await _mediaCapture.StartPreviewAsync();
+            await _mediaCaptureService.MediaCapture.StartPreviewAsync();
 
             // Initialize the preview to the current orientation
 
             {
-                var props = _mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview);
-                await _mediaCapture.SetEncodingPropertiesAsync(MediaStreamType.VideoPreview, props, null);
+                var props = _mediaCaptureService.MediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview);
+                await _mediaCaptureService.MediaCapture.SetEncodingPropertiesAsync(MediaStreamType.VideoPreview, props, null);
             }
         }
         private bool startImageJob = false;
+
         private void StopImageJob()
         {
             startImageJob = !startImageJob;
@@ -373,15 +328,11 @@ namespace App2
         private async Task StartImageJobAsync()
         {
             startImageJob = true;
-            // Get information about the preview
-            var previewProperties = _mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview) as VideoEncodingProperties;
 
-            // Create a video frame in the desired format for the preview frame
-            VideoFrame videoFrame = new VideoFrame(BitmapPixelFormat.Bgra8, (int)previewProperties.Width, (int)previewProperties.Height);
-
+            //editpixel action
             do
             {
-                SoftwareBitmap bitmapBGRA8 = await TakePicture(videoFrame);
+                SoftwareBitmap bitmapBGRA8 = await _mediaCaptureService.TakePictureAsync(EditPixels);
                 await SetImageControl(bitmapBGRA8);
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
                 SaveJpgAsFile(bitmapBGRA8);
@@ -400,29 +351,7 @@ namespace App2
             imageControl.Source = source;
         }
 
-        private async Task<SoftwareBitmap> TakePicture(VideoFrame videoFrame)
-        {
-            if (_mediaCapture != null)
-            {
-                VideoFrame snapShot = await _mediaCapture.GetPreviewFrameAsync(videoFrame);
-                {
-                    // Collect the resulting frame
-                    SoftwareBitmap previewSoftwareBitmap = snapShot.SoftwareBitmap;
 
-                    // Add a simple green filter effect to the SoftwareBitmap
-                    //EditPixels(previewSoftwareBitmap);
-
-                    SoftwareBitmap bitmapBGRA8 = SoftwareBitmap.Convert(previewSoftwareBitmap,
-                        BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-                    return bitmapBGRA8;
-
-                }
-            }
-            else
-            {
-                throw new InvalidOperationException($"{nameof(_mediaCapture)} is null. Is cameria initialized?");
-            }
-        }
 
         public async Task SaveJpgAsFile(SoftwareBitmap softwareBitmap)
         {
@@ -545,44 +474,40 @@ namespace App2
 
         protected override async void OnNavigatedFrom(NavigationEventArgs e)
         {
-            await CleanupCameraAsync();
+            await CleanupAsync();
         }
         private async void Current_SuspendingAsync(object sender, Windows.ApplicationModel.SuspendingEventArgs e)
         {
-            await CleanupCameraAsync();
+            await CleanupAsync();
         }
-        private async Task CleanupCameraAsync()
+        private async void Current_ResumingAsync(object sender, object e)
+        {
+            await _mediaCaptureService.InitializeCameraAsync();
+        }
+        private async Task CleanupAsync()
         {
             try
             {
                 StopImageJob();
                 imageControl.ClearValue(Image.SourceProperty);
-                if (_mediaCapture != null)
+
+                _mediaCaptureService?.MediaCapture?.StopPreviewAsync();
+
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
                 {
-                    //if (isPreviewing)
+                    PreviewControl.Source = null;
+                    if (_displayRequest != null)
                     {
-                        await _mediaCapture.StopPreviewAsync();
+                        _displayRequest.RequestRelease();
                     }
+                });
 
-                    await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-                    {
-                        PreviewControl.Source = null;
-                        if (_displayRequest != null)
-                        {
-                            _displayRequest.RequestRelease();
-                        }
-
-                        _mediaCapture.Dispose();
-                        _mediaCapture = null;
-                    });
-                }
+                await _mediaCaptureService.CleanupCameraAsync();
             }
             catch (Exception e)
             {
-                System.Diagnostics.Debug.WriteLine(e);
+                Debug.WriteLine(e);
             }
-
-
         }
 
         private void Button_StartStopClick(object sender, RoutedEventArgs e)
@@ -601,24 +526,13 @@ namespace App2
         }
         private async void Button_TakePictureClickAsync(object sender, RoutedEventArgs e)
         {
-            SoftwareBitmap softwareBitmap = await TakePictureAsync();
+            //modifySoftwareBitmapAction EditPixel
+            SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
             await SetImageControl(softwareBitmap);
 
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
             SaveJpgAsFile(softwareBitmap);
 #pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-        }
-
-        private async Task<SoftwareBitmap> TakePictureAsync()
-        {
-            // Get information about the preview
-            var previewProperties = _mediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview) as VideoEncodingProperties;
-
-            // Create a video frame in the desired format for the preview frame
-            VideoFrame videoFrame = new VideoFrame(BitmapPixelFormat.Bgra8, (int)previewProperties.Width, (int)previewProperties.Height);
-            SoftwareBitmap bitmapBGRA8 = await TakePicture(videoFrame);
-            return bitmapBGRA8;
-
         }
     }
 }

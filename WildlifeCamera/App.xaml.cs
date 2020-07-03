@@ -1,29 +1,29 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices.WindowsRuntime;
+using Unity;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
-using Windows.Foundation;
-using Windows.Foundation.Collections;
 using Windows.Graphics.Display;
+using Windows.Storage;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Controls.Primitives;
-using Windows.UI.Xaml.Data;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
-namespace App2
+namespace WildlifeCamera
 {
     /// <summary>
     /// Provides application-specific behavior to supplement the default Application class.
     /// </summary>
-    sealed partial class App : Application
+    public sealed partial class App : Application
     {
+        private UnityContainer _unityContainer = new UnityContainer();
+        internal IUnityContainer UnityContainer
+        {
+            get
+            {
+                return _unityContainer;
+            }
+        }
         /// <summary>
         /// Initializes the singleton application object.  This is the first line of authored code
         /// executed, and as such is the logical equivalent of main() or WinMain().
@@ -35,7 +35,7 @@ namespace App2
             this.UnhandledException += App_UnhandledExceptionAsync;
         }
 
-        private async void App_UnhandledExceptionAsync(object sender, UnhandledExceptionEventArgs e)
+        private async void App_UnhandledExceptionAsync(object sender, Windows.UI.Xaml.UnhandledExceptionEventArgs e)
         {
             MessageDialog dialog = new MessageDialog(e.Exception.ToString(), "Information");
             await dialog.ShowAsync();
@@ -48,6 +48,14 @@ namespace App2
         /// <param name="e">Details about the launch request and process.</param>
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
+            StorageFolder storageFolder = ApplicationData.Current.LocalFolder;
+            SettingsService settingsService = new SettingsService(storageFolder.Path);
+
+            MediaCaptureService mediaCaptureService = new MediaCaptureService();
+
+            UnityContainer.RegisterInstance(mediaCaptureService);
+            UnityContainer.RegisterInstance(settingsService);
+
             Frame rootFrame = Window.Current.Content as Frame;
 
             // Do not repeat app initialization when the Window already has content,
@@ -88,7 +96,7 @@ namespace App2
         /// </summary>
         /// <param name="sender">The Frame which failed navigation</param>
         /// <param name="e">Details about the navigation failure</param>
-        void OnNavigationFailed(object sender, NavigationFailedEventArgs e)
+        private void OnNavigationFailed(object sender, NavigationFailedEventArgs e)
         {
             throw new Exception("Failed to load Page " + e.SourcePageType.FullName);
         }

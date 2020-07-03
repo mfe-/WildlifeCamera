@@ -1,33 +1,45 @@
 ﻿<Page
-    x:Class="App2.MainPage"
+    x:Class="WildlifeCamera.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:App2"
+    xmlns:local="using:WildlifeCamera"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <Page.Content>
+        <Pivot>
+            <PivotItem Header="Local camera">
+                <Grid Background="LightBlue">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition />
+                        <RowDefinition />
+                    </Grid.RowDefinitions>
+                    <CaptureElement Grid.Column="0" Grid.Row="0" Name="PreviewControl" Stretch="Uniform" />
+                    <Image Grid.Column="1" Grid.Row="0" x:Name="imageControl" Stretch="Uniform" />
+                    <StackPanel Orientation="Horizontal" Grid.Row="1" Grid.ColumnSpan="2">
+                        <Button Content="Stop/Start Picture" Click="Button_StartStopClick" />
+                        <Button Content="Take Picture" Click="Button_TakePictureClickAsync" Foreground="DarkGreen" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Server Ip" />
+                            <TextBox x:Name="texBoxIp"  Text="localhost" />
+                            <Button Content="Send Take Picture Command" Click="Button_SendTakePictureCommandToServerAsync" />
+                        </StackPanel>
+                    </StackPanel>
 
-    <Grid Background="LightBlue">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition />
-            <ColumnDefinition />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition />
-            <RowDefinition />
-        </Grid.RowDefinitions>
-        <CaptureElement Grid.Column="0" Grid.Row="0" Name="PreviewControl" Stretch="Uniform" />
-        <Image Grid.Column="1" Grid.Row="0" x:Name="imageControl" Stretch="Uniform" />
-        <StackPanel Orientation="Horizontal" Grid.Row="1" Grid.ColumnSpan="2">
-            <Button Content="Stop/Start Picture" Click="Button_StartStopClick" />
-            <Button Content="Take Picture" Click="Button_TakePictureClickAsync" Foreground="DarkGreen" />
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="Server Ip" />
-                <TextBox x:Name="texBoxIp"  Text="localhost" />
-                <Button Content="Send Take Picture Command" Click="Button_SendTakePictureCommandToServerAsync" />
-            </StackPanel>
-        </StackPanel>
+                </Grid>
+            </PivotItem>
+            <PivotItem Header="Remote camera">
+                <local:SettingsControl/>
+            </PivotItem>
+            <PivotItem Header="Settings">
+                <local:SettingsControl/>
+            </PivotItem>
+        </Pivot>
 
-    </Grid>
+    </Page.Content>
 </Page>
