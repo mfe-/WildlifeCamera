@@ -31,7 +31,7 @@ namespace WildlifeCamera
         {
             try
             {
-                _streamSocketListener = new Windows.Networking.Sockets.StreamSocketListener();
+                _streamSocketListener = new StreamSocketListener();
 
                 // The ConnectionReceived event is raised when connections are received.
                 _streamSocketListener.ConnectionReceived += ServerStreamSocketListener_ConnectionReceivedAsync;
@@ -52,77 +52,88 @@ namespace WildlifeCamera
 
         private async void ServerStreamSocketListener_ConnectionReceivedAsync(StreamSocketListener sender, StreamSocketListenerConnectionReceivedEventArgs args)
         {
-            using (DataReader reader = new DataReader(args.Socket.InputStream))
+            try
             {
-                string request = "";
-
-                using (var streamReader = new StreamReader(args.Socket.InputStream.AsStreamForRead()))
+                if (!senderList.Contains(sender))
                 {
-                    request = await streamReader.ReadLineAsync();
+                    senderList.Add(sender);
                 }
-
-                //if client send a take picture command
-                TaskCompletionSource<Stream> taskCompletionSource = new TaskCompletionSource<Stream>();
-                if (request == "TakePicture")
+                using (DataReader reader = new DataReader(args.Socket.InputStream))
                 {
-                    await _coreDispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
-                    {
-                        try
-                        {
-                            SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
-                            IRandomAccessStream randomAccessStream = await softwareBitmap.SoftwareBitmapToRandomAccesStreamAsync();
-                            var stream = randomAccessStream.AsStreamForRead();
-                            taskCompletionSource.TrySetResult(stream);
-                        }
-                        catch (Exception e)
-                        {
-                            taskCompletionSource.SetException(e);
-                        }
-                    });
-                }
-                Stream imageStream = await taskCompletionSource.Task;
-                MemoryStream memoryStream = new MemoryStream();
-                imageStream.CopyTo(memoryStream);
-                string imagebase64 = Convert.ToBase64String(memoryStream.ToArray());
-                imagebase64 = $"{imagebase64}{Environment.NewLine}";
-                _loggerService.LogEvent($"server received the request: {request}", new Dictionary<string, string>()
-                { { nameof(imagebase64), imagebase64 } });
-                int imagelengt = imagebase64.Length;
+                    string request = "";
 
-                int position = 0;
-                int step = 100;
-                Stream outputStream = args.Socket.OutputStream.AsStreamForWrite();
-                var streamWriter = new StreamWriter(outputStream);
-                do
-                {
-                    // Echo the request back as the response.
-
-                    int length = position + step;
-                    if (length > imagelengt)
+                    using (var streamReader = new StreamReader(args.Socket.InputStream.AsStreamForRead()))
                     {
-                        int dif = length - imagelengt;
-                        step = dif;
-                        if ((position + step) > imagelengt)
-                        {
-                            step = imagelengt - position;
-                        }
+                        request = await streamReader.ReadLineAsync();
                     }
-                    string requests = imagebase64.Substring(position, step);
 
-                    await streamWriter.WriteLineAsync(requests);
-                    await streamWriter.FlushAsync();
-                    position += step;
+                    //if client send a take picture command
+                    TaskCompletionSource<Stream> taskCompletionSource = new TaskCompletionSource<Stream>();
+                    if (request == "TakePicture")
+                    {
+                        await _coreDispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
+                        {
+                            try
+                            {
+                                SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
+                                IRandomAccessStream randomAccessStream = await softwareBitmap.SoftwareBitmapToRandomAccesStreamAsync();
+                                var stream = randomAccessStream.AsStreamForRead();
+                                taskCompletionSource.TrySetResult(stream);
+                            }
+                            catch (Exception e)
+                            {
+                                taskCompletionSource.SetException(e);
+                            }
+                        });
+                    }
+                    Stream imageStream = await taskCompletionSource.Task;
+                    MemoryStream memoryStream = new MemoryStream();
+                    imageStream.CopyTo(memoryStream);
+                    string imagebase64 = Convert.ToBase64String(memoryStream.ToArray());
+                    imagebase64 = $"{imagebase64}{Environment.NewLine}";
+                    _loggerService.LogEvent($"server received the request: {request}", new Dictionary<string, string>()
+                { { nameof(imagebase64), imagebase64 } });
+                    int imagelengt = imagebase64.Length;
+
+                    int position = 0;
+                    int step = 100;
+                    Stream outputStream = args.Socket.OutputStream.AsStreamForWrite();
+                    var streamWriter = new StreamWriter(outputStream);
+                    do
+                    {
+                        // Echo the request back as the response.
+
+                        int length = position + step;
+                        if (length > imagelengt)
+                        {
+                            int dif = length - imagelengt;
+                            step = dif;
+                            if ((position + step) > imagelengt)
+                            {
+                                step = imagelengt - position;
+                            }
+                        }
+                        string requests = imagebase64.Substring(position, step);
+
+                        await streamWriter.WriteLineAsync(requests);
+                        await streamWriter.FlushAsync();
+                        position += step;
+                    }
+                    while (position < imagelengt);
+                    streamWriter.Dispose();
+                    outputStream.Dispose();
+
+
+                    _loggerService.LogEvent(string.Format("server sent back the response: \"{0}\"", request));
+
+
+
+                    _loggerService.LogEvent("server closed its socket");
                 }
-                while (position < imagelengt);
-                streamWriter.Dispose();
-                outputStream.Dispose();
-
-
-                _loggerService.LogEvent(string.Format("server sent back the response: \"{0}\"", request));
-
-                sender.Dispose();
-
-                _loggerService.LogEvent("server closed its socket");
+            }
+            catch (Exception e)
+            {
+                _loggerService?.LogException(e);
             }
         }
 
