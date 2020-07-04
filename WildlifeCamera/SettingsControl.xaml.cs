@@ -1,4 +1,6 @@
-﻿using Unity;
+﻿using System.Collections.Generic;
+using System.ComponentModel;
+using Unity;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 
@@ -6,20 +8,42 @@ using Windows.UI.Xaml.Controls;
 
 namespace WildlifeCamera
 {
-    public sealed partial class SettingsControl : UserControl
+    public sealed partial class SettingsControl : UserControl, INotifyPropertyChanged
     {
         private IUnityContainer _UnityContainer;
         private SettingsService _SettingsService;
+
+        public SettingsService SettingsService
+        {
+            get
+            {
+                return _SettingsService;
+            }
+        }
+
         public SettingsControl()
         {
             this.InitializeComponent();
-            Loaded += SettingsControl_Loaded;
-        }
-
-        private void SettingsControl_Loaded(object sender, RoutedEventArgs e)
-        {
             _UnityContainer = (Application.Current as App).UnityContainer;
             _SettingsService = _UnityContainer.Resolve<SettingsService>();
+            DataContextChanged += SettingsControl_DataContextChanged;
+        }
+
+        private void SettingsControl_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+        {
+            
+        }
+        public event PropertyChangedEventHandler PropertyChanged;
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+        private bool SetProperty<T>(ref T field, T value, string propertyName)
+        {
+            if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+            field = value;
+            OnPropertyChanged(propertyName);
+            return true;
         }
     }
 }

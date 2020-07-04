@@ -1,16 +1,15 @@
-﻿using Get.the.solution.Image.Manipulation.Service.UWP;
+﻿using Get.the.solution.Image.Contract;
+using Get.the.solution.Image.Manipulation.Service.UWP;
+using Image.Operation;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Unity;
 using Windows.Foundation.Metadata;
 using Windows.Graphics.Imaging;
-using Windows.Media;
 using Windows.Media.Capture;
-using Windows.Media.MediaProperties;
 using Windows.Networking;
 using Windows.Networking.Connectivity;
 using Windows.Networking.Sockets;
@@ -21,6 +20,7 @@ using Windows.UI.Core;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 
@@ -31,21 +31,30 @@ namespace WildlifeCamera
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a Frame.
     /// </summary>
-    public sealed partial class MainPage : Page
+    public sealed partial class MainPage : Page, INotifyPropertyChanged
     {
         private IUnityContainer _UnityContainer;
         private SettingsService _SettingsService;
         private MediaCaptureService _mediaCaptureService;
+        private ILoggerService _loggerService;
+        private SocketServerService _socketServerService;
         // Prevent the screen from sleeping while the camera is running
         private readonly DisplayRequest _displayRequest = new DisplayRequest();
 
         public MainPage()
         {
             this.InitializeComponent();
+
+            //get services
+            _UnityContainer = (Application.Current as App).UnityContainer;
+            _SettingsService = _UnityContainer.Resolve<SettingsService>();
+            _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
+            _loggerService = _UnityContainer.Resolve<ILoggerService>();
+            _socketServerService = _UnityContainer.Resolve<SocketServerService>();
             Loaded += MainPage_Loaded;
             Application.Current.Suspending += Current_SuspendingAsync;
             Application.Current.Resuming += Current_ResumingAsync;
-            Window.Current.VisibilityChanged += Current_VisibilityChangedAsync;
+            Window.Current.VisibilityChanged += Current_VisibilityChanged;
 
             if (ApiInformation.IsTypePresent("Windows.Phone.UI.Input.HardwareButtons"))
             {
@@ -53,322 +62,82 @@ namespace WildlifeCamera
                 //HardwareButtons.CameraPressed += HardwareButtons_CameraPressed;
             }
         }
-
-        private static string PortNumber = "1337";
-        private StreamSocketListener streamSocketListener;
-        private async Task StartServer()
-        {
-            try
-            {
-                streamSocketListener = new Windows.Networking.Sockets.StreamSocketListener();
-
-                // The ConnectionReceived event is raised when connections are received.
-                streamSocketListener.ConnectionReceived += ServerStreamSocketListener_ConnectionReceivedAsync;
-
-                // Start listening for incoming TCP connections on the specified port. You can specify any port that's not currently in use.
-                await streamSocketListener.BindServiceNameAsync(PortNumber);
-                Debug.WriteLine("server is listening...");
-            }
-            catch (Exception ex)
-            {
-                Windows.Networking.Sockets.SocketErrorStatus webErrorStatus = Windows.Networking.Sockets.SocketError.GetStatus(ex.GetBaseException().HResult);
-                Debug.WriteLine(webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message);
-            }
-        }
-
-        private List<StreamSocketListener> senderList = new List<StreamSocketListener>();
-        private async void ServerStreamSocketListener_ConnectionReceivedAsync(StreamSocketListener sender, StreamSocketListenerConnectionReceivedEventArgs args)
-        {
-            using (DataReader reader = new DataReader(args.Socket.InputStream))
-            {
-                string request = "";
-
-                using (var streamReader = new StreamReader(args.Socket.InputStream.AsStreamForRead()))
-                {
-                    request = await streamReader.ReadLineAsync();
-                }
-
-                //if client send a take picture command
-                TaskCompletionSource<Stream> taskCompletionSource = new TaskCompletionSource<Stream>();
-                if (request == "TakePicture")
-                {
-                    await this.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
-                    {
-                        try
-                        {
-                            SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
-                            IRandomAccessStream randomAccessStream = await softwareBitmap.SoftwareBitmapToRandomAccesStreamAsync();
-                            var stream = randomAccessStream.AsStreamForRead();
-                            taskCompletionSource.TrySetResult(stream);
-                        }
-                        catch (Exception e)
-                        {
-                            taskCompletionSource.SetException(e);
-                        }
-                    });
-                }
-                Stream imageStream = await taskCompletionSource.Task;
-                MemoryStream memoryStream = new MemoryStream();
-                imageStream.CopyTo(memoryStream);
-                string imagebase64 = Convert.ToBase64String(memoryStream.ToArray());
-                imagebase64 = $"{imagebase64}{Environment.NewLine}";
-                Debug.WriteLine($"server received the request: {request}");
-                int imagelengt = imagebase64.Length;
-                Debug.WriteLine($"server sending {imagelengt}");
-
-                Debug.WriteLine($"{Environment.NewLine}{imagebase64}{Environment.NewLine}");
-                int position = 0;
-                int step = 100;
-                Stream outputStream = args.Socket.OutputStream.AsStreamForWrite();
-                var streamWriter = new StreamWriter(outputStream);
-                do
-                {
-                    // Echo the request back as the response.
-
-                    int length = position + step;
-                    if (length > imagelengt)
-                    {
-                        int dif = length - imagelengt;
-                        step = dif;
-                        if ((position + step) > imagelengt)
-                        {
-                            step = imagelengt - position;
-                        }
-                    }
-                    string requests = imagebase64.Substring(position, step);
-
-                    await streamWriter.WriteLineAsync(requests);
-                    await streamWriter.FlushAsync();
-                    position += step;
-                }
-                while (position < imagelengt);
-                streamWriter.Dispose();
-                outputStream.Dispose();
-
-
-                Debug.WriteLine(string.Format("server sent back the response: \"{0}\"", request));
-
-                sender.Dispose();
-
-                Debug.WriteLine("server closed its socket");
-            }
-
-
-        }
-        private string GetLocalIp()
-        {
-            var icp = NetworkInformation.GetInternetConnectionProfile();
-
-            foreach (HostName localHostName in NetworkInformation.GetHostNames())
-            {
-                if (localHostName.IPInformation != null)
-                {
-                    if (localHostName.Type == HostNameType.Ipv4 && localHostName.ToString().Contains("0"))
-                    {
-                        return localHostName.ToString();
-                    }
-                }
-            }
-
-            // the ip address
-            return "ip not found";
-        }
-        private async Task StartClient()
-        {
-            try
-            {
-                string ip = texBoxIp.Text;
-                var hostName = new Windows.Networking.HostName(ip);
-                // Create the StreamSocket and establish a connection to the echo server.
-                using (var streamSocket = new Windows.Networking.Sockets.StreamSocket())
-                {
-                    // The server hostname that we will be establishing a connection to. In this example, the server and client are in the same process.
-
-                    await streamSocket.ConnectAsync(hostName, PortNumber);
-
-
-                    // Send a request to the echo server.
-                    string request = "TakePicture";
-                    using (Stream outputStream = streamSocket.OutputStream.AsStreamForWrite())
-                    {
-                        using (var streamWriter = new StreamWriter(outputStream))
-                        {
-                            await streamWriter.WriteLineAsync(request);
-                            await streamWriter.FlushAsync();
-                        }
-                    }
-
-                    // Read data from the echo server.
-                    MemoryStream memoryStream = new MemoryStream();
-                    bool finished = false;
-                    Stream inputStream = streamSocket.InputStream.AsStreamForRead();
-                    StreamReader streamReader = new StreamReader(inputStream);
-                    do
-                    {
-                        string resp = await streamReader.ReadLineAsync();
-                        if (String.IsNullOrEmpty(resp))
-                        {
-                            finished = true;
-                        }
-                        else
-                        {
-                            byte[] b = Convert.FromBase64String(resp);
-                            memoryStream.Write(b, 0, b.Length);
-                        }
-                    }
-                    while (!finished);
-
-                    streamReader.Dispose();
-                    inputStream.Dispose();
-
-                    SoftwareBitmap softwareBitmap = await MemoryStreamToSoftwareBitmapAsync(memoryStream);
-                    await SetImageControl(softwareBitmap);
-
-                    await SaveJpgAsFileAsync(softwareBitmap);
-                    memoryStream.Dispose();
-                }
-
-                Debug.WriteLine("client closed its socket");
-            }
-            catch (Exception ex)
-            {
-                Windows.Networking.Sockets.SocketErrorStatus webErrorStatus = Windows.Networking.Sockets.SocketError.GetStatus(ex.GetBaseException().HResult);
-                Debug.WriteLine(webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message);
-            }
-        }
-
-        private static async Task<SoftwareBitmap> MemoryStreamToSoftwareBitmapAsync(MemoryStream memoryStream)
-        {
-            BitmapDecoder bitmapDecoder = await BitmapDecoder.CreateAsync(memoryStream.AsRandomAccessStream());
-            SoftwareBitmap softwareBitmap = await bitmapDecoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-            return softwareBitmap;
-        }
-
-        private async void Button_SendTakePictureCommandToServerAsync(object sender, RoutedEventArgs e)
-        {
-            await StartClient();
-        }
-        private async void Current_VisibilityChangedAsync(object sender, VisibilityChangedEventArgs e)
+        private void Current_VisibilityChanged(object sender, VisibilityChangedEventArgs e)
         {
             //await CleanupCameraAsync();
             if (!e.Visible)
             {
-                StopImageJob();
-                foreach (var senderSocket in senderList)
-                {
-                    senderSocket.Dispose();
-                }
-                streamSocketListener?.Dispose();
+                _localCameraControl.StopImageJob();
+                _socketServerService?.Dispose();
             }
 
         }
-
+        public SettingsService SettingsService
+        {
+            get
+            {
+                return _SettingsService;
+            }
+        }
         private async void MainPage_Loaded(object sender, RoutedEventArgs e)
         {
             try
             {
-                _UnityContainer = (Application.Current as App).UnityContainer;
-                _SettingsService = _UnityContainer.Resolve<SettingsService>();
-                _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
+                //set datacontex
+                DataContext = this;
+                _localCameraPivotItem.DataContext = _localCameraControl;
+                _settingsPivotItem.DataContext = _settingsControl;
+                _remoteCameraPivotItem.DataContext = _remoteCameraControl;
 
+                SetBackGroundColor();
+                _SettingsService.PropertyChanged += SettingsService_PropertyChanged;
+
+                //camera stuff
                 await _mediaCaptureService.InitializeCameraAsync();
-                await StartPreviewAsync();
-
-                texBoxIp.Text = GetLocalIp();
-
-                await StartServer();
+                // Prevent the device from sleeping while the preview is running
+                _displayRequest.RequestActive();
+                await _localCameraControl.StartPreviewAsync();
+                //start server
+                await _socketServerService.StartServer();
             }
             catch (ArgumentException ex)
             {
+                _loggerService.LogException(ex);
                 MessageDialog dialog = new MessageDialog(ex.Message, "Information");
                 await dialog.ShowAsync();
             }
-            catch (UnauthorizedAccessException)
+            catch (UnauthorizedAccessException ua)
             {
+                _loggerService.LogException(ua);
                 MessageDialog dialog = new MessageDialog("Camera Access Denied. ", "Information");
                 await dialog.ShowAsync();
-                bool result = await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-webcam"));
+                await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-webcam"));
             }
         }
-        /// <summary>
-        /// Starts the preview and adjusts it for for rotation and mirroring after making a request to keep the screen on and unlocks the UI
-        /// </summary>
-        /// <returns></returns>
-        private async Task StartPreviewAsync()
+
+        private void SettingsService_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            Debug.WriteLine("StartPreviewAsync");
-
-            // Prevent the device from sleeping while the preview is running
-            _displayRequest.RequestActive();
-
-            // Register to listen for media property changes
-            //_systemMediaControls.PropertyChanged += SystemMediaControls_PropertyChanged;
-
-            // Set the preview source in the UI and mirror it if necessary
-            PreviewControl.Source = _mediaCaptureService.MediaCapture;
-            PreviewControl.FlowDirection = FlowDirection.LeftToRight;
-
-            // Start the preview
-            await _mediaCaptureService.MediaCapture.StartPreviewAsync();
-
-            // Initialize the preview to the current orientation
-
+            if (e.PropertyName == nameof(SettingsService.DefaultBackgroundColor))
             {
-                var props = _mediaCaptureService.MediaCapture.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview);
-                await _mediaCaptureService.MediaCapture.SetEncodingPropertiesAsync(MediaStreamType.VideoPreview, props, null);
+                SetBackGroundColor();
             }
         }
-        private bool startImageJob = false;
 
-        private void StopImageJob()
+        private void SetBackGroundColor()
         {
-            startImageJob = !startImageJob;
-            //todo during stopping /disposing StartimageJob can accessing image objects which are disposed.
-            //return a task in StopImageJob which returns the function only when the while loop is finished
-        }
-        private async Task StartImageJobAsync()
-        {
-            startImageJob = true;
-
-            //editpixel action
-            do
+            try
             {
-                SoftwareBitmap bitmapBGRA8 = await _mediaCaptureService.TakePictureAsync(EditPixels);
-                await SetImageControl(bitmapBGRA8);
-#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-                SaveJpgAsFileAsync(bitmapBGRA8);
-#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-
-                await Task.Delay(TimeSpan.FromMilliseconds(500));
+                Background = (Brush)new HexStringToSolidColorBrushConverter().Convert(_SettingsService.DefaultBackgroundColor, typeof(Brush), null, null);
             }
-            while (startImageJob);
-        }
-
-        private async Task SetImageControl(SoftwareBitmap bitmapBGRA8)
-        {
-            var source = new SoftwareBitmapSource();
-            await source.SetBitmapAsync(bitmapBGRA8);
-            // Set the source of the Image control
-            imageControl.Source = source;
-        }
-
-
-
-        public async Task SaveJpgAsFileAsync(SoftwareBitmap softwareBitmap)
-        {
-            StorageFile storageFile = await GenerateStorageFile();
-
-            using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
+            catch (Exception e)
             {
-                using (IRandomAccessStream memoryStream = await softwareBitmap.SoftwareBitmapToRandomAccesStreamAsync())
-                {
-                    await RandomAccessStream.CopyAndCloseAsync(memoryStream, stream);
-                }
+                _loggerService.LogException(e);
             }
         }
+
         public async Task SaveJpgAsFileAsync(IRandomAccessStream imageStream)
         {
-            StorageFile storageFile = await GenerateStorageFile();
+            StorageFile storageFile = await FileService.GenerateStorageFile();
 
             using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
             {
@@ -379,78 +148,13 @@ namespace WildlifeCamera
             }
         }
 
-        private async Task<StorageFile> GenerateStorageFile()
-        {
-            StorageFolder storageFolder = KnownFolders.PicturesLibrary;
-            StorageFile storageFile = await storageFolder.CreateFileAsync($"{DateTime.Now.Year}.{DateTime.Now.Month}.{DateTime.Now.Day}-{DateTime.Now.Minute}.{DateTime.Now.Second}.jpg", CreationCollisionOption.GenerateUniqueName);
-            return storageFile;
-        }
 
- 
+
 
         public void ProcessOCR()
         {
 
             //using (var engine = new TesseractEngine(@"./tessdata", "eng", EngineMode.Default))
-        }
-
-        private unsafe void EditPixels(SoftwareBitmap bitmap)
-        {
-            // Effect is hard-coded to operate on BGRA8 format only
-            if (bitmap.BitmapPixelFormat == BitmapPixelFormat.Bgra8)
-            {
-                // In BGRA8 format, each pixel is defined by 4 bytes
-                const int BYTES_PER_PIXEL = 4;
-
-                using (var buffer = bitmap.LockBuffer(BitmapBufferAccessMode.ReadWrite))
-                using (var reference = buffer.CreateReference())
-                {
-                    // Get a pointer to the pixel buffer
-                    byte* data;
-                    uint capacity;
-                    ((IMemoryBufferByteAccess)reference).GetBuffer(out data, out capacity);
-
-                    // Get information about the BitmapBuffer
-                    var desc = buffer.GetPlaneDescription(0);
-
-                    // Iterate over all pixels
-                    for (uint row = 0; row < desc.Height; row++)
-                    {
-                        for (uint col = 0; col < desc.Width; col++)
-                        {
-                            // 8 bit or 1 byte for one data field 0... 255
-
-                            // Index of the current pixel in the buffer (defined by the next 4 bytes, BGRA8)
-                            var currPixel = desc.StartIndex + desc.Stride * row + BYTES_PER_PIXEL * col;
-
-                            ToGrayScale(currPixel, data);
-
-                        }
-                    }
-                }
-            }
-        }
-        public unsafe void ToGrayScale(long currPixel, byte* data)
-        {
-            // Read the current pixel information into b,g,r channels (leave out alpha channel)
-            var b = data[currPixel + 0]; // Blue
-            var g = data[currPixel + 1]; // Green
-            var r = data[currPixel + 2]; // Red
-            var a = data[currPixel + 3]; // alpha
-
-            //When converting an RGB image to grayscale, we have to take the RGB values for each pixel and make as output a single value 
-            //reflecting the brightness of that pixel. 
-            //One such approach is to take the average of the contribution from each channel: (R + B + C) / 3.
-            //However, since the perceived brightness is often dominated by the green component, a different, more "human-oriented", 
-            //method is to take a weighted average, e.g.: 0.3R + 0.59G + 0.11B.
-
-            var gray = 0.3 * r + 0.59 * g + 0.11 * b;
-
-            // Boost the green channel, leave the other two untouched
-            data[currPixel + 0] = (byte)Convert.ToInt32(gray);
-            data[currPixel + 1] = (byte)Convert.ToInt32(gray);
-            data[currPixel + 2] = (byte)Convert.ToInt32(gray);
-            data[currPixel + 3] = a;
         }
 
         protected override async void OnNavigatedFrom(NavigationEventArgs e)
@@ -464,54 +168,48 @@ namespace WildlifeCamera
         private async void Current_ResumingAsync(object sender, object e)
         {
             await _mediaCaptureService.InitializeCameraAsync();
-            await StartPreviewAsync();
+            // Prevent the device from sleeping while the preview is running
+            _displayRequest.RequestActive();
+            await _localCameraControl.StartPreviewAsync();
+            _socketServerService?.Dispose();
         }
         private async Task CleanupAsync()
         {
             try
             {
-                StopImageJob();
-                imageControl.ClearValue(Image.SourceProperty);
+                _localCameraControl.StopImageJob();
+                _localCameraControl.ImageControl.ClearValue(Windows.UI.Xaml.Controls.Image.SourceProperty);
 
                 _mediaCaptureService?.MediaCapture?.StopPreviewAsync();
 
-                await _mediaCaptureService.CleanupCameraAsync();
+                await _mediaCaptureService?.CleanupCameraAsync();
 
-                PreviewControl.Source = null;
+                _localCameraControl.CaptureControl.Source = null;
                 if (_displayRequest != null)
                 {
                     _displayRequest.RequestRelease();
                 }
+                _socketServerService?.Dispose();
             }
             catch (Exception e)
             {
-                Debug.WriteLine(e);
+                _loggerService?.LogException(e);
             }
         }
 
-        private void Button_StartStopClick(object sender, RoutedEventArgs e)
-        {
-            if (startImageJob)
-            {
-                StopImageJob();
-            }
-            else
-            {
-#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-                StartImageJobAsync();
-#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-            }
 
+
+        public event PropertyChangedEventHandler PropertyChanged;
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
-        private async void Button_TakePictureClickAsync(object sender, RoutedEventArgs e)
+        private bool SetProperty<T>(ref T field, T value, string propertyName)
         {
-            //modifySoftwareBitmapAction EditPixel
-            SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
-            await SetImageControl(softwareBitmap);
-
-#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-            SaveJpgAsFileAsync(softwareBitmap);
-#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+            if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+            field = value;
+            OnPropertyChanged(propertyName);
+            return true;
         }
     }
 }

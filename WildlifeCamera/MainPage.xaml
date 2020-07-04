@@ -5,39 +5,17 @@
     xmlns:local="using:WildlifeCamera"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d"
-    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    mc:Ignorable="d">
     <Page.Content>
-        <Pivot>
-            <PivotItem Header="Local camera">
-                <Grid Background="LightBlue">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition />
-                        <ColumnDefinition />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition />
-                        <RowDefinition />
-                    </Grid.RowDefinitions>
-                    <CaptureElement Grid.Column="0" Grid.Row="0" Name="PreviewControl" Stretch="Uniform" />
-                    <Image Grid.Column="1" Grid.Row="0" x:Name="imageControl" Stretch="Uniform" />
-                    <StackPanel Orientation="Horizontal" Grid.Row="1" Grid.ColumnSpan="2">
-                        <Button Content="Stop/Start Picture" Click="Button_StartStopClick" />
-                        <Button Content="Take Picture" Click="Button_TakePictureClickAsync" Foreground="DarkGreen" />
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Server Ip" />
-                            <TextBox x:Name="texBoxIp"  Text="localhost" />
-                            <Button Content="Send Take Picture Command" Click="Button_SendTakePictureCommandToServerAsync" />
-                        </StackPanel>
-                    </StackPanel>
-
-                </Grid>
+        <Pivot Background="{Binding Path=SettingsService.DefaultBackgroundColor,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged,Converter={StaticResource HexStringToSolidColorBrushConverter}}">
+            <PivotItem x:Name="_localCameraPivotItem" Header="Local camera">
+                <local:LocalCameraControl x:Name="_localCameraControl" />
             </PivotItem>
-            <PivotItem Header="Remote camera">
-                <local:SettingsControl/>
+            <PivotItem x:Name="_remoteCameraPivotItem" Header="Remote camera">
+                <local:RemoteCameraControl x:Name="_remoteCameraControl" />
             </PivotItem>
-            <PivotItem Header="Settings">
-                <local:SettingsControl/>
+            <PivotItem x:Name="_settingsPivotItem" Header="Settings">
+                <local:SettingsControl x:Name="_settingsControl" />
             </PivotItem>
         </Pivot>
 

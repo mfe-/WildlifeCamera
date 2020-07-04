@@ -1,4 +1,5 @@
-﻿using Get.the.solution.Image.Manipulation.Service.UWP;
+﻿using Get.the.solution.Image.Contract;
+using Get.the.solution.Image.Manipulation.Service.UWP;
 using System;
 using Unity;
 using Windows.ApplicationModel;
@@ -49,13 +50,19 @@ namespace WildlifeCamera
         /// <param name="e">Details about the launch request and process.</param>
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
-            StorageFolder storageFolder = ApplicationData.Current.LocalFolder;
-            SettingsService settingsService = new SettingsService(storageFolder.Path);
+            
+            SettingsService settingsService = new SettingsService();
 
             MediaCaptureService mediaCaptureService = new MediaCaptureService();
 
+            LoggerService loggerService = new LoggerService();
+            var coreDispatcher = Windows.ApplicationModel.Core.CoreApplication.MainView.CoreWindow.Dispatcher;
+            SocketServerService socketServerService = new SocketServerService(loggerService, settingsService, mediaCaptureService, coreDispatcher);
+
             UnityContainer.RegisterInstance(mediaCaptureService);
             UnityContainer.RegisterInstance(settingsService);
+            UnityContainer.RegisterInstance<ILoggerService>(loggerService);
+            UnityContainer.RegisterInstance(socketServerService);
 
             Frame rootFrame = Window.Current.Content as Frame;
 
