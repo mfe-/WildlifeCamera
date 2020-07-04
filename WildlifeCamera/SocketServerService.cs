@@ -76,7 +76,7 @@ namespace WildlifeCamera
                             try
                             {
                                 SoftwareBitmap softwareBitmap = await _mediaCaptureService.TakePictureAsync();
-                                IRandomAccessStream randomAccessStream = await softwareBitmap.SoftwareBitmapToRandomAccesStreamAsync();
+                                IRandomAccessStream randomAccessStream = await softwareBitmap.ToRandomAccesStreamAsync();
                                 var stream = randomAccessStream.AsStreamForRead();
                                 taskCompletionSource.TrySetResult(stream);
                             }
@@ -87,41 +87,21 @@ namespace WildlifeCamera
                         });
                     }
                     Stream imageStream = await taskCompletionSource.Task;
-                    MemoryStream memoryStream = new MemoryStream();
-                    imageStream.CopyTo(memoryStream);
-                    string imagebase64 = Convert.ToBase64String(memoryStream.ToArray());
-                    imagebase64 = $"{imagebase64}{Environment.NewLine}";
-                    _loggerService.LogEvent($"server received the request: {request}", new Dictionary<string, string>()
-                { { nameof(imagebase64), imagebase64 } });
-                    int imagelengt = imagebase64.Length;
+                    imageStream.Position = 0;
 
-                    int position = 0;
-                    int step = 100;
+                    byte[] buffer = new byte[128000]; //128kByte
                     Stream outputStream = args.Socket.OutputStream.AsStreamForWrite();
-                    var streamWriter = new StreamWriter(outputStream);
-                    do
+                    BinaryWriter streamWriter = new BinaryWriter(outputStream);
+
+                    int read;
+                    while ((read = await imageStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
                     {
-                        // Echo the request back as the response.
-
-                        int length = position + step;
-                        if (length > imagelengt)
-                        {
-                            int dif = length - imagelengt;
-                            step = dif;
-                            if ((position + step) > imagelengt)
-                            {
-                                step = imagelengt - position;
-                            }
-                        }
-                        string requests = imagebase64.Substring(position, step);
-
-                        await streamWriter.WriteLineAsync(requests);
-                        await streamWriter.FlushAsync();
-                        position += step;
+                        streamWriter.Write(buffer, 0, read);
+                        streamWriter.Flush();
                     }
-                    while (position < imagelengt);
-                    streamWriter.Dispose();
-                    outputStream.Dispose();
+                    ////signal the end of the transmission
+                    //streamWriter.Write(Environment.NewLine);
+                    //streamWriter.Flush();
 
 
                     _loggerService.LogEvent(string.Format("server sent back the response: \"{0}\"", request));

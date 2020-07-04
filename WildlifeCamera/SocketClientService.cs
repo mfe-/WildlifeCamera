@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Networking.Sockets;
 
@@ -44,26 +46,29 @@ namespace WildlifeCamera
                         }
                     }
 
-
-                    bool finished = false;
                     Stream inputStream = streamSocket.InputStream.AsStreamForRead();
-                    StreamReader streamReader = new StreamReader(inputStream);
-                    do
+                    bool finished = false;
+
+                    int read;
+                    byte[] buffer = new byte[128000]; //128kByte
+                    byte[] endSign = Encoding.ASCII.GetBytes(Environment.NewLine);
+                    //set timeout - if the server doesn't reply within this time we expect the transmission of the file is finished
+                    CancellationTokenSource cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(1000));
+                    try
                     {
-                        string resp = await streamReader.ReadLineAsync();
-                        if (String.IsNullOrEmpty(resp))
+                        while ((read = await inputStream.ReadAsync(buffer, 0, buffer.Length, cancellationTokenSource.Token)) > 0)
                         {
-                            finished = true;
-                        }
-                        else
-                        {
-                            byte[] b = Convert.FromBase64String(resp);
-                            memoryStream.Write(b, 0, b.Length);
+                            memoryStream.Write(buffer, 0, read);
+                            memoryStream.Flush();
+                            buffer = new byte[128000];
                         }
                     }
-                    while (!finished);
+                    catch (TaskCanceledException ex)
+                    {
+                        //timeout
+                    }
 
-                    streamReader.Dispose();
+
                     inputStream.Dispose();
                 }
                 _loggerService.LogEvent("client closed its socket");
@@ -72,9 +77,9 @@ namespace WildlifeCamera
             catch (Exception ex)
             {
                 SocketErrorStatus webErrorStatus = SocketError.GetStatus(ex.GetBaseException().HResult);
-                _loggerService?.LogException((webErrorStatus.ToString() != "Unknown" ? webErrorStatus.ToString() : ex.Message), ex);
+                _loggerService?.LogException(ex);
+                throw new InvalidOperationException((webErrorStatus.ToString() != "Unknown" ? $"{ webErrorStatus } to {ip}:{port}" : ex.Message), ex);
             }
-            return null;
         }
     }
 }
