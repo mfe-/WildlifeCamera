@@ -61,7 +61,7 @@ namespace WildlifeCamera
 
             UnityContainer.RegisterInstance(mediaCaptureService);
             UnityContainer.RegisterInstance(settingsService);
-            UnityContainer.RegisterInstance<ILoggerService>(loggerService);
+            UnityContainer.RegisterInstance(loggerService);
             UnityContainer.RegisterInstance(socketServerService);
 
             Frame rootFrame = Window.Current.Content as Frame;

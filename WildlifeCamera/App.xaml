@@ -2,11 +2,12 @@
     x:Class="WildlifeCamera.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converter="using:Get.the.solution.UWP.XAML.Converter"
     xmlns:local="using:WildlifeCamera">
     <Application.Resources>
         <ResourceDictionary>
 
-            <local:HexStringToSolidColorBrushConverter x:Key="HexStringToSolidColorBrushConverter" />
+            <converter:HexStringToSolidColorBrushConverter x:Key="HexStringToSolidColorBrushConverter" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="Margin" Value="2" />

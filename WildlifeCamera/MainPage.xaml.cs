@@ -1,5 +1,6 @@
 ﻿using Get.the.solution.Image.Contract;
 using Get.the.solution.Image.Manipulation.Service.UWP;
+using Get.the.solution.UWP.XAML.Converter;
 using Image.Operation;
 using System;
 using System.Collections.Generic;
@@ -36,7 +37,7 @@ namespace WildlifeCamera
         private IUnityContainer _UnityContainer;
         private SettingsService _SettingsService;
         private MediaCaptureService _mediaCaptureService;
-        private ILoggerService _loggerService;
+        private LoggerService _loggerService;
         private SocketServerService _socketServerService;
         // Prevent the screen from sleeping while the camera is running
         private readonly DisplayRequest _displayRequest = new DisplayRequest();
@@ -49,7 +50,7 @@ namespace WildlifeCamera
             _UnityContainer = (Application.Current as App).UnityContainer;
             _SettingsService = _UnityContainer.Resolve<SettingsService>();
             _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
-            _loggerService = _UnityContainer.Resolve<ILoggerService>();
+            _loggerService = _UnityContainer.Resolve<LoggerService>();
             _socketServerService = _UnityContainer.Resolve<SocketServerService>();
             Loaded += MainPage_Loaded;
             Application.Current.Suspending += Current_SuspendingAsync;
@@ -114,6 +115,10 @@ namespace WildlifeCamera
                 await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-webcam"));
             }
         }
+        private void Pivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _settingsControl.LogHistory = _loggerService.LogHistory;
+        }
 
         private void SettingsService_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
@@ -134,23 +139,6 @@ namespace WildlifeCamera
                 _loggerService.LogException(e);
             }
         }
-
-        public async Task SaveJpgAsFileAsync(IRandomAccessStream imageStream)
-        {
-            StorageFile storageFile = await FileService.GenerateStorageFile();
-
-            using (IRandomAccessStream stream = await storageFile.OpenAsync(FileAccessMode.ReadWrite))
-            {
-                using (IRandomAccessStream memoryStream = imageStream)
-                {
-                    await RandomAccessStream.CopyAndCloseAsync(memoryStream, stream);
-                }
-            }
-        }
-
-
-
-
         public void ProcessOCR()
         {
 

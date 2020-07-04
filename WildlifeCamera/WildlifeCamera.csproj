@@ -106,7 +106,6 @@
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
     <Compile Include="FileService.cs" />
-    <Compile Include="HexStringToSolidColorBrushConverter.cs" />
     <Compile Include="LocalCameraControl.xaml.cs">
       <DependentUpon>LocalCameraControl.xaml</DependentUpon>
     </Compile>
@@ -166,7 +165,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Get.the.solution.UWP.XAML">
-      <Version>1.9.0</Version>
+      <Version>1.10.0</Version>
     </PackageReference>
     <PackageReference Include="Microsoft.NETCore.UniversalWindowsPlatform">
       <Version>6.2.10</Version>

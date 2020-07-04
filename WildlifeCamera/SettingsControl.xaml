@@ -21,9 +21,15 @@
                 <RowDefinition />
                 <RowDefinition />
                 <RowDefinition />
+                <RowDefinition />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0" Text="Backgroundcolor"  />
-            <TextBox Grid.Row="0" Grid.Column="1" 
+
+            <TextBlock Grid.Row="0" Text="App Version"  />
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Path=AppVersion}" IsEnabled="False"  />
+
+            <TextBlock Grid.Row="1" Text="Backgroundcolor"  />
+            <TextBox Grid.Row="1" Grid.Column="1" 
                      Text="{Binding Path=SettingsService.DefaultBackgroundColor,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" 
                      MaxLength="9" PlaceholderText="#AARRGGBB" >
                 <ToolTipService.ToolTip>
@@ -31,21 +37,29 @@
                 </ToolTipService.ToolTip>
             </TextBox>
 
-            
-            <TextBlock Grid.Row="1" Text="Default storageFolder"  />
-            <TextBox Grid.Row="1" Grid.Column="1" Text=""  />
+            <TextBlock Grid.Row="2" Text="Default storageFolder"  />
+            <TextBox Grid.Row="2" Grid.Column="1" Text=""  />
 
-            <TextBlock Grid.Row="2" Text="Interval of taking images"  />
-            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Path=SettingsService.JobTimeDelayTimeSpan,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" 
+            <TextBlock Grid.Row="3" Text="Interval of taking images"  />
+            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Path=SettingsService.JobTimeDelayTimeSpan,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" 
                     MaxLength="17" PlaceholderText="TimeSpan.FromMilliseconds(x)"/>
 
-            <TextBlock Grid.Row="3" Text="Start server on Port"  />
-            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Path=SettingsService.LocalServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Portnumber" MaxLength="4" InputScope="Number"  />
-
             <TextBlock Grid.Row="4" Text="Start server on Port"  />
-            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Path=SettingsService.RemoteServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Portnumber" MaxLength="4" InputScope="Number"  />
-            <TextBlock Grid.Row="5" Text="Save incoming images"  />
-            <TextBox Grid.Row="5" Grid.Column="1" Text=""  />
+            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Path=SettingsService.LocalServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Portnumber" MaxLength="4" InputScope="Number"  />
+
+            <TextBlock Grid.Row="5" Text="Start server on Port"  />
+            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Path=SettingsService.RemoteServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Portnumber" MaxLength="4" InputScope="Number"  />
+            <TextBlock Grid.Row="6" Text="Save incoming images"  />
+            <TextBox Grid.Row="6" Grid.Column="1" Text=""  />
+
+            <ListBox Grid.Row="7" Grid.ColumnSpan="2" 
+                     ItemsSource="{Binding Path=LoggerService.LogHistory,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" FontSize="10" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
         </Grid>
     </UserControl.Content>
 </UserControl>

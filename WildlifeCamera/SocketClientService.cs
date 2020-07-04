@@ -18,7 +18,7 @@ namespace WildlifeCamera
         public async Task<MemoryStream> StartClient(string ip, string port)
         {
             try
-            {                   
+            {
                 // Read data from the echo server.
                 MemoryStream memoryStream = new MemoryStream();
                 var hostName = new Windows.Networking.HostName(ip);
@@ -30,7 +30,7 @@ namespace WildlifeCamera
                        { nameof(hostName), ip },
                        { nameof(SettingsService.RemoteServerPortnumber),port }
                    });
-                    await streamSocket.ConnectAsync(hostName, port);
+                    await streamSocket.ConnectAsync(hostName, port, SocketProtectionLevel.PlainSocket);
 
 
                     // Send a request to the echo server.

@@ -1,6 +1,5 @@
 ﻿using Get.the.solution.Image.Contract;
 using Get.the.solution.Image.Manipulation.Service.UWP;
-using Image.Operation;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -8,9 +7,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Unity;
 using Windows.Graphics.Imaging;
-using Windows.Media.Capture;
-using Windows.Networking;
-using Windows.Networking.Connectivity;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media.Imaging;
@@ -32,7 +28,7 @@ namespace WildlifeCamera
             _UnityContainer = (Application.Current as App).UnityContainer;
             _SettingsService = _UnityContainer.Resolve<SettingsService>();
             _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
-            _loggerService = _UnityContainer.Resolve<ILoggerService>();
+            _loggerService = _UnityContainer.Resolve<LoggerService>();
             DataContextChanged += RemoteCameraControl_DataContextChanged;
         }
         public SettingsService SettingsService
@@ -55,11 +51,19 @@ namespace WildlifeCamera
         {
             SocketClientService socketClientService = new SocketClientService(_loggerService);
             MemoryStream memoryStream = await socketClientService.StartClient(_SettingsService.RemoteServerIp, _SettingsService.RemoteServerPortnumber);
-            SoftwareBitmap softwareBitmap = await memoryStream.MemoryStreamToSoftwareBitmapAsync();
-            await SetImageControl(softwareBitmap);
-            var storageFile = await FileService.GenerateStorageFile();
-            await softwareBitmap.SaveSoftwareBitmapToStorageFile(storageFile);
-            memoryStream.Dispose();
+            if (memoryStream != null)
+            {
+                SoftwareBitmap softwareBitmap = await memoryStream.MemoryStreamToSoftwareBitmapAsync();
+                await SetImageControl(softwareBitmap);
+                var storageFile = await FileService.GenerateStorageFile();
+                await softwareBitmap.SaveSoftwareBitmapToStorageFile(storageFile);
+                memoryStream.Dispose();
+            }
+            else
+            {
+                _loggerService?.LogEvent($"{nameof(socketClientService.StartClient)} returned a memoryStream which is null");
+            }
+
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

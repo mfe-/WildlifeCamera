@@ -7,7 +7,8 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
     <Page.Content>
-        <Pivot Background="{Binding Path=SettingsService.DefaultBackgroundColor,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged,Converter={StaticResource HexStringToSolidColorBrushConverter}}">
+        <Pivot Background="{Binding Path=SettingsService.DefaultBackgroundColor,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged,Converter={StaticResource HexStringToSolidColorBrushConverter}}"
+               SelectionChanged="Pivot_SelectionChanged">
             <PivotItem x:Name="_localCameraPivotItem" Header="Local camera">
                 <local:LocalCameraControl x:Name="_localCameraControl" />
             </PivotItem>

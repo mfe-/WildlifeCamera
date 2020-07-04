@@ -46,7 +46,7 @@ namespace WildlifeCamera
             _UnityContainer = (Application.Current as App).UnityContainer;
             _SettingsService = _UnityContainer.Resolve<SettingsService>();
             _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
-            _loggerService = _UnityContainer.Resolve<ILoggerService>();
+            _loggerService = _UnityContainer.Resolve<LoggerService>();
             DataContextChanged += LocalCameraControl_DataContextChanged;
         }
 
