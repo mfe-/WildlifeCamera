@@ -8,6 +8,7 @@
         <ResourceDictionary>
 
             <converter:HexStringToSolidColorBrushConverter x:Key="HexStringToSolidColorBrushConverter" />
+            <converter:BooleanToInvertConverter x:Key="BooleanToInvertConverter" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="Margin" Value="2" />

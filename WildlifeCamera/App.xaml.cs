@@ -1,4 +1,5 @@
 ﻿using Get.the.solution.Image.Contract;
+using Get.the.solution.Image.Manipulation.Contract;
 using Get.the.solution.Image.Manipulation.Service.UWP;
 using System;
 using Unity;
@@ -56,13 +57,17 @@ namespace WildlifeCamera
             MediaCaptureService mediaCaptureService = new MediaCaptureService();
 
             LoggerService loggerService = new LoggerService();
+
             var coreDispatcher = Windows.ApplicationModel.Core.CoreApplication.MainView.CoreWindow.Dispatcher;
             SocketServerService socketServerService = new SocketServerService(loggerService, settingsService, mediaCaptureService, coreDispatcher);
+
+            IPageDialogService pageDialogService = new PageDialogService();
 
             UnityContainer.RegisterInstance(mediaCaptureService);
             UnityContainer.RegisterInstance(settingsService);
             UnityContainer.RegisterInstance(loggerService);
             UnityContainer.RegisterInstance(socketServerService);
+            UnityContainer.RegisterInstance(pageDialogService);
 
             Frame rootFrame = Window.Current.Content as Frame;
 

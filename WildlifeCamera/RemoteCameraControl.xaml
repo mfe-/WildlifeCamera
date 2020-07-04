@@ -28,6 +28,8 @@
                     <TextBox Text="{Binding Path=SettingsService.RemoteServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" MaxLength="4" InputScope="Number" />
                 </StackPanel>
                 <Button Content="Send take picture command" Click="ButtonSendCommand_ClickAsync" />
+                <ProgressRing x:Name="_progressRingRequestProcessing" 
+                              IsActive="{Binding Path=RequestProcessing, Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
         </Grid>
     </UserControl.Content>

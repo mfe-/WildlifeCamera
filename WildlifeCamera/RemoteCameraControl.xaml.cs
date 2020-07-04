@@ -1,12 +1,15 @@
 ﻿using Get.the.solution.Image.Contract;
+using Get.the.solution.Image.Manipulation.Contract;
 using Get.the.solution.Image.Manipulation.Service.UWP;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Unity;
 using Windows.Graphics.Imaging;
+using Windows.Networking.Sockets;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media.Imaging;
@@ -21,6 +24,7 @@ namespace WildlifeCamera
         private readonly SettingsService _SettingsService;
         private readonly MediaCaptureService _mediaCaptureService;
         private readonly ILoggerService _loggerService;
+        private readonly IPageDialogService _pageDialogService;
 
         public RemoteCameraControl()
         {
@@ -29,6 +33,8 @@ namespace WildlifeCamera
             _SettingsService = _UnityContainer.Resolve<SettingsService>();
             _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
             _loggerService = _UnityContainer.Resolve<LoggerService>();
+            _pageDialogService = _UnityContainer.Resolve<IPageDialogService>();
+
             DataContextChanged += RemoteCameraControl_DataContextChanged;
         }
         public SettingsService SettingsService
@@ -47,22 +53,60 @@ namespace WildlifeCamera
             // Set the source of the Image control
             remoteImageControl.Source = softwareBitmapSource;
         }
+
+        private bool _RequestProcessing = false;
+        public bool RequestProcessing
+        {
+            get { return _RequestProcessing; }
+            set { SetProperty(ref _RequestProcessing, value, nameof(RequestProcessing)); }
+        }
+        private SemaphoreSlim semaphoreSlim = new SemaphoreSlim(1, 1);
         private async void ButtonSendCommand_ClickAsync(object sender, RoutedEventArgs e)
         {
-            SocketClientService socketClientService = new SocketClientService(_loggerService);
-            MemoryStream memoryStream = await socketClientService.StartClient(_SettingsService.RemoteServerIp, _SettingsService.RemoteServerPortnumber);
-            if (memoryStream != null)
+            try
             {
-                SoftwareBitmap softwareBitmap = await memoryStream.MemoryStreamToSoftwareBitmapAsync();
-                await SetImageControl(softwareBitmap);
-                var storageFile = await FileService.GenerateStorageFile();
-                await softwareBitmap.SaveSoftwareBitmapToStorageFile(storageFile);
-                memoryStream.Dispose();
+                await semaphoreSlim.WaitAsync();
+                RequestProcessing = true;
+                if(sender is Button button)
+                {
+                    button.IsEnabled = false;
+                }
+                SocketClientService socketClientService = new SocketClientService(_loggerService);
+                MemoryStream memoryStream = await socketClientService.StartClient(_SettingsService.RemoteServerIp, _SettingsService.RemoteServerPortnumber);
+                if (memoryStream != null)
+                {
+                    SoftwareBitmap softwareBitmap = await memoryStream.ToSoftwareBitmapAsync();
+                    await SetImageControl(softwareBitmap);
+                    var storageFile = await FileService.GenerateStorageFile();
+                    await softwareBitmap.ToStorageFile(storageFile);
+                    memoryStream.Dispose();
+                }
+                else
+                {
+                    _loggerService?.LogEvent($"{nameof(socketClientService.StartClient)} returned a memoryStream which is null");
+                }
             }
-            else
+            catch (InvalidOperationException ex)
             {
-                _loggerService?.LogEvent($"{nameof(socketClientService.StartClient)} returned a memoryStream which is null");
+                string message = ex.Message;
+                if(message.Contains(SocketErrorStatus.ConnectionTimedOut.ToString()))
+                {
+                    message = $"{ex.Message}. Make sure the device is reachable from within your network with the given ip adress and port.";
+                }
+#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
+                _pageDialogService.ShowAsync(message);
+#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
             }
+            finally
+            {
+                if (sender is Button button)
+                {
+                    button.IsEnabled = true;
+                }
+                RequestProcessing = false;
+                semaphoreSlim.Release();
+            }
+
 
         }
 

@@ -1,4 +1,5 @@
 ﻿using Get.the.solution.Image.Manipulation.ServiceBase;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Threading;
@@ -20,6 +21,7 @@ namespace WildlifeCamera
         public override void LogEvent(string eventName)
         {
             semaphoreSlim.Wait();
+            eventName = $"{DateTime.Now.Hour}:{DateTime.Now.Minute}.{DateTime.Now.Second}{eventName}";
             System.Diagnostics.Debug.WriteLine(eventName);
             if (originalContext != SynchronizationContext.Current)
             {
@@ -29,13 +31,12 @@ namespace WildlifeCamera
             {
                 _LogHistory.Add(eventName);
             }
-
             semaphoreSlim.Release();
         }
 
         public override void LogEvent(string eventName, IDictionary<string, string> data)
         {
-            System.Diagnostics.Debug.WriteLine(eventName);
+            LogEvent(eventName);
             if (data != null)
             {
                 foreach (var item in data)

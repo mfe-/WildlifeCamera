@@ -116,6 +116,9 @@
     <Compile Include="RemoteCameraControl.xaml.cs">
       <DependentUpon>RemoteCameraControl.xaml</DependentUpon>
     </Compile>
+    <Compile Include="SelectDeviceDialog.xaml.cs">
+      <DependentUpon>SelectDeviceDialog.xaml</DependentUpon>
+    </Compile>
     <Compile Include="SettingsControl.xaml.cs">
       <DependentUpon>SettingsControl.xaml</DependentUpon>
     </Compile>
@@ -155,6 +158,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="RemoteCameraControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="SelectDeviceDialog.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

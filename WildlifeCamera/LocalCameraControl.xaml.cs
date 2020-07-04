@@ -113,7 +113,7 @@ namespace WildlifeCamera
 
                 var storageFile = await FileService.GenerateStorageFile();
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-                bitmapBGRA8.SaveSoftwareBitmapToStorageFile(storageFile);
+                bitmapBGRA8.ToStorageFile(storageFile);
 #pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
 
                 await Task.Delay(timeSpan);
@@ -141,7 +141,7 @@ namespace WildlifeCamera
             await SetImageControl(softwareBitmap);
             var storageFile = await FileService.GenerateStorageFile();
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-            softwareBitmap.SaveSoftwareBitmapToStorageFile(storageFile);
+            softwareBitmap.ToStorageFile(storageFile);
 #pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
         }
 
