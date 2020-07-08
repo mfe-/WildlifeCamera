@@ -105,6 +105,7 @@
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Consts.cs" />
     <Compile Include="FileService.cs" />
     <Compile Include="LocalCameraControl.xaml.cs">
       <DependentUpon>LocalCameraControl.xaml</DependentUpon>
@@ -126,6 +127,7 @@
     <Compile Include="SettingsService.cs" />
     <Compile Include="SocketClientService.cs" />
     <Compile Include="SocketServerService.cs" />
+    <Compile Include="WildService.cs" />
   </ItemGroup>
   <ItemGroup>
     <AppxManifest Include="Package.appxmanifest">

@@ -20,20 +20,40 @@
                 <RowDefinition />
             </Grid.RowDefinitions>
             <CaptureElement Grid.Column="0" Grid.Row="0" Name="CapturePreviewControl" Stretch="Uniform" />
-            <Image Grid.Column="1" Grid.Row="0" x:Name="imageControl" Stretch="Uniform" />
-            <StackPanel Orientation="Horizontal" Grid.Row="1" Grid.ColumnSpan="2">
+            <Grid Grid.Column="1" Grid.Row="0" >
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <Image Grid.Column="0" x:Name="imageControl" Stretch="Uniform" />
+                <Image Grid.Column="1" x:Name="imageControlM" Stretch="Uniform" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Grid.Row="1" VerticalAlignment="Top">
                 <Button Content="Stop/Start Picture" Click="Button_StartStopClick" />
                 <Button Content="Take Picture" Click="Button_TakePictureClickAsync" />
+                <Button Content="Take Reference Picture" Click="ButtonTakeReferencePicture_Click" />
                 <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                     <TextBlock Text="You can connect to this local Server using the following ips:" />
-                    <ItemsControl ItemsSource="{Binding Path=LocalHostnames}">
-                        <ItemsControl.ItemTemplate>
+                    <ListBox ItemsSource="{Binding Path=LocalHostnames}" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBox Text="{Binding DisplayName}" get:OnFocus.SelectAll="True" />
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Content="Substract" Click="ButtonSubstract_ClickAsync" />
+                <Button Content="Gray" Click="Buttongray_ClickAsync" />
+                <Button Content="Set Standard deviation" Click="ButtonSetStandard_deviation_ClickAsync" />
+                <StackPanel Orientation="Horizontal">
+                   <TextBlock x:Name="ButtonSetStandard_deviationTextBlock" Text="" />
+                    <ProgressRing IsActive="{Binding Path=IsStandardDeviationRunning,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+                
+                <TextBlock x:Name="subtractTextBlock" Text="" />
             </StackPanel>
         </Grid>
     </UserControl.Content>

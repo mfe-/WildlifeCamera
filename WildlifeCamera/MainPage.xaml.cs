@@ -1,28 +1,17 @@
-﻿using Get.the.solution.Image.Contract;
-using Get.the.solution.Image.Manipulation.Service.UWP;
+﻿using Get.the.solution.Image.Manipulation.Service.UWP;
 using Get.the.solution.UWP.XAML.Converter;
-using Image.Operation;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Threading.Tasks;
 using Unity;
 using Windows.Foundation.Metadata;
-using Windows.Graphics.Imaging;
-using Windows.Media.Capture;
-using Windows.Networking;
-using Windows.Networking.Connectivity;
-using Windows.Networking.Sockets;
-using Windows.Storage;
-using Windows.Storage.Streams;
 using Windows.System.Display;
 using Windows.UI.Core;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 
 // The Blank Page item template is documented at https://go.microsoft.com/fwlink/?LinkId=402352&clcid=0x409
@@ -39,6 +28,7 @@ namespace WildlifeCamera
         private MediaCaptureService _mediaCaptureService;
         private LoggerService _loggerService;
         private SocketServerService _socketServerService;
+        private WildService _wildService;
         // Prevent the screen from sleeping while the camera is running
         private readonly DisplayRequest _displayRequest = new DisplayRequest();
 
@@ -52,6 +42,7 @@ namespace WildlifeCamera
             _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
             _loggerService = _UnityContainer.Resolve<LoggerService>();
             _socketServerService = _UnityContainer.Resolve<SocketServerService>();
+            _wildService = _UnityContainer.Resolve<WildService>();
             Loaded += MainPage_Loaded;
             Application.Current.Suspending += Current_SuspendingAsync;
             Application.Current.Resuming += Current_ResumingAsync;
@@ -68,7 +59,7 @@ namespace WildlifeCamera
             //await CleanupCameraAsync();
             if (!e.Visible)
             {
-                _localCameraControl.StopImageJob();
+                _wildService.StopImageJob();
                 _socketServerService?.Dispose();
             }
 
@@ -92,6 +83,9 @@ namespace WildlifeCamera
 
                 SetBackGroundColor();
                 _SettingsService.PropertyChanged += SettingsService_PropertyChanged;
+
+                //SelectDeviceDialog selectDeviceDialog = new SelectDeviceDialog();
+                //selectDeviceDialog.ShowAsync();
 
                 //camera stuff
                 await _mediaCaptureService.InitializeCameraAsync();
@@ -165,7 +159,7 @@ namespace WildlifeCamera
         {
             try
             {
-                _localCameraControl.StopImageJob();
+                _wildService.StopImageJob();
                 _localCameraControl.ImageControl.ClearValue(Windows.UI.Xaml.Controls.Image.SourceProperty);
 
                 _mediaCaptureService?.MediaCapture?.StopPreviewAsync();

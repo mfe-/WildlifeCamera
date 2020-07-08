@@ -30,6 +30,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <TextBlock Grid.Row="0" Text="App Version"  />
@@ -44,26 +45,29 @@
                         </ToolTipService.ToolTip>
                     </TextBox>
 
-                    <TextBlock Grid.Row="2" Text="Default storageFolder"  />
-                    <TextBox Grid.Row="2" Grid.Column="1" Text=""  />
+                    <TextBlock Grid.Row="2" Text="Standard deviation threshold"  />
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Path=SettingsService.StandardDeviationThreshold,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"  />
 
-                    <TextBlock Grid.Row="3" Text="Interval of taking images"  />
-                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Path=SettingsService.JobTimeDelayTimeSpan,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" 
+                    <TextBlock Grid.Row="3" Text="Default storageFolder"  />
+                    <TextBox Grid.Row="3" Grid.Column="1" Text=""  />
+
+                    <TextBlock Grid.Row="4" Text="Interval of taking images"  />
+                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Path=SettingsService.JobTimeDelayTimeSpan,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" 
                     MaxLength="17" PlaceholderText="TimeSpan.FromMilliseconds(x)"/>
 
-                    <TextBlock Grid.Row="4" Text="Start server on Port"  />
-                    <TextBox Grid.Row="4" Grid.Column="1" 
+                    <TextBlock Grid.Row="5" Text="Start server on Port"  />
+                    <TextBox Grid.Row="5" Grid.Column="1" 
                              Text="{Binding Path=SettingsService.LocalServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
                              PlaceholderText="Portnumber" MaxLength="4" InputScope="Number"
                              get:OnFocus.SelectAll="True" />
 
-                    <TextBlock Grid.Row="5" Text="Start server on Port"  />
-                    <TextBox Grid.Row="5" Grid.Column="1"
+                    <TextBlock Grid.Row="6" Text="Start server on Port"  />
+                    <TextBox Grid.Row="6" Grid.Column="1"
                              Text="{Binding Path=SettingsService.RemoteServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" 
                              PlaceholderText="Portnumber" MaxLength="4" InputScope="Number"
                              get:OnFocus.SelectAll="True" />
-                    <TextBlock Grid.Row="6" Text="Save incoming images"  />
-                    <TextBox Grid.Row="6" Grid.Column="1" Text=""  />
+                    <TextBlock Grid.Row="7" Text="Save incoming images"  />
+                    <TextBox Grid.Row="7" Grid.Column="1" Text=""  />
                 </Grid>
             </ScrollViewer>
             <ListBox Grid.Row="1"

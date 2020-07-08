@@ -27,7 +27,9 @@
                     <TextBlock Text="port of remote camera" />
                     <TextBox Text="{Binding Path=SettingsService.RemoteServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" MaxLength="4" InputScope="Number" />
                 </StackPanel>
-                <Button Content="Send take picture command" Click="ButtonSendCommand_ClickAsync" />
+                <ComboBox ItemsSource="{Binding Path=Requestcommands}" 
+                          SelectedItem="{Binding Path=SelectedCommand,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" />
+                <Button Content="Send command to server" Click="ButtonSendCommand_ClickAsync" />
                 <ProgressRing x:Name="_progressRingRequestProcessing" 
                               IsActive="{Binding Path=RequestProcessing, Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>

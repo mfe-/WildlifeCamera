@@ -58,11 +58,14 @@ namespace WildlifeCamera
 
             LoggerService loggerService = new LoggerService();
 
+            WildService wildService = new WildService(mediaCaptureService);
+
             var coreDispatcher = Windows.ApplicationModel.Core.CoreApplication.MainView.CoreWindow.Dispatcher;
-            SocketServerService socketServerService = new SocketServerService(loggerService, settingsService, mediaCaptureService, coreDispatcher);
+            SocketServerService socketServerService = new SocketServerService(loggerService, settingsService, mediaCaptureService, wildService, coreDispatcher);
 
             IPageDialogService pageDialogService = new PageDialogService();
 
+            UnityContainer.RegisterInstance(wildService);
             UnityContainer.RegisterInstance(mediaCaptureService);
             UnityContainer.RegisterInstance(settingsService);
             UnityContainer.RegisterInstance(loggerService);

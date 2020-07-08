@@ -17,7 +17,7 @@ namespace WildlifeCamera
         {
             this._loggerService = loggerService;
         }
-        public async Task<MemoryStream> StartClient(string ip, string port)
+        public async Task<MemoryStream> StartClient(string ip, string port, string request)
         {
             try
             {
@@ -31,12 +31,11 @@ namespace WildlifeCamera
                     _loggerService.LogEvent("client is starting...", new Dictionary<string, string>() {
                        { nameof(hostName), ip },
                        { nameof(SettingsService.RemoteServerPortnumber),port }
-                   });
+                    });
                     await streamSocket.ConnectAsync(hostName, port, SocketProtectionLevel.PlainSocket);
 
 
                     // Send a request to the echo server.
-                    string request = "TakePicture";
                     using (Stream outputStream = streamSocket.OutputStream.AsStreamForWrite())
                     {
                         using (var streamWriter = new StreamWriter(outputStream))
@@ -47,13 +46,22 @@ namespace WildlifeCamera
                     }
 
                     Stream inputStream = streamSocket.InputStream.AsStreamForRead();
-                    bool finished = false;
 
                     int read;
                     byte[] buffer = new byte[128000]; //128kByte
                     byte[] endSign = Encoding.ASCII.GetBytes(Environment.NewLine);
+
+                    TimeSpan timeoutSpan;
+                    if(request == Consts.TakePicture)
+                    {
+                        timeoutSpan = TimeSpan.FromMilliseconds(1000);
+                    }
+                    else
+                    {
+                        timeoutSpan = TimeSpan.FromSeconds(20);
+                    }
                     //set timeout - if the server doesn't reply within this time we expect the transmission of the file is finished
-                    CancellationTokenSource cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(1000));
+                    CancellationTokenSource cancellationTokenSource = new CancellationTokenSource(timeoutSpan);
                     try
                     {
                         while ((read = await inputStream.ReadAsync(buffer, 0, buffer.Length, cancellationTokenSource.Token)) > 0)

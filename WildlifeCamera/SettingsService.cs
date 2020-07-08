@@ -108,6 +108,24 @@ namespace WildlifeCamera
         }
 
 
+        private String _StandardDeviationThreshold;
+        public String StandardDeviationThreshold
+        {
+            get
+            {
+                _StandardDeviationThreshold = (string)Values[nameof(StandardDeviationThreshold)] ?? "0";
+                return _StandardDeviationThreshold;
+            }
+            set
+            {
+                double d;
+                double.TryParse(value, out d);
+                Values[nameof(StandardDeviationThreshold)] = d.ToString();
+                SetProperty(ref _StandardDeviationThreshold, d.ToString(), nameof(StandardDeviationThreshold));
+            }
+        }
+
+
         public event PropertyChangedEventHandler PropertyChanged;
         protected virtual void OnPropertyChanged(string propertyName)
         {

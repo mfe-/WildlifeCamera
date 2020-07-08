@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Unity;
@@ -34,7 +35,8 @@ namespace WildlifeCamera
             _mediaCaptureService = _UnityContainer.Resolve<MediaCaptureService>();
             _loggerService = _UnityContainer.Resolve<LoggerService>();
             _pageDialogService = _UnityContainer.Resolve<IPageDialogService>();
-
+            Requestcommands = new List<string>() { Consts.TakePicture, Consts.TakeReferencePicture };
+            SelectedCommand = Requestcommands.FirstOrDefault();
             DataContextChanged += RemoteCameraControl_DataContextChanged;
         }
         public SettingsService SettingsService
@@ -60,6 +62,20 @@ namespace WildlifeCamera
             get { return _RequestProcessing; }
             set { SetProperty(ref _RequestProcessing, value, nameof(RequestProcessing)); }
         }
+
+        private List<string> _Requestcommands;
+        public List<string> Requestcommands
+        {
+            get { return _Requestcommands; }
+            set { SetProperty(ref _Requestcommands, value, nameof(Requestcommands)); }
+        }
+
+        private String _SelectedCommand;
+        public String SelectedCommand
+        {
+            get { return _SelectedCommand; }
+            set { SetProperty(ref _SelectedCommand, value, nameof(SelectedCommand)); }
+        }
         private SemaphoreSlim semaphoreSlim = new SemaphoreSlim(1, 1);
         private async void ButtonSendCommand_ClickAsync(object sender, RoutedEventArgs e)
         {
@@ -67,12 +83,14 @@ namespace WildlifeCamera
             {
                 await semaphoreSlim.WaitAsync();
                 RequestProcessing = true;
-                if(sender is Button button)
+                if (sender is Button button)
                 {
                     button.IsEnabled = false;
                 }
+                string request = SelectedCommand;
                 SocketClientService socketClientService = new SocketClientService(_loggerService);
-                MemoryStream memoryStream = await socketClientService.StartClient(_SettingsService.RemoteServerIp, _SettingsService.RemoteServerPortnumber);
+                MemoryStream memoryStream = await socketClientService.StartClient(_SettingsService.RemoteServerIp,
+                    _SettingsService.RemoteServerPortnumber, request);
                 if (memoryStream != null)
                 {
                     SoftwareBitmap softwareBitmap = await memoryStream.ToSoftwareBitmapAsync();
@@ -89,7 +107,7 @@ namespace WildlifeCamera
             catch (InvalidOperationException ex)
             {
                 string message = ex.Message;
-                if(message.Contains(SocketErrorStatus.ConnectionTimedOut.ToString()))
+                if (message.Contains(SocketErrorStatus.ConnectionTimedOut.ToString()))
                 {
                     message = $"{ex.Message}. Make sure the device is reachable from within your network with the given ip adress and port.";
                 }
