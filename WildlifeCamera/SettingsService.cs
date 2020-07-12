@@ -125,6 +125,22 @@ namespace WildlifeCamera
             }
         }
 
+        private String _CameraSourceDeviceId;
+        public String CameraSourceDeviceId
+        {
+            get
+            {
+                _CameraSourceDeviceId = (string)Values[nameof(CameraSourceDeviceId)] ?? "";
+                return _CameraSourceDeviceId;
+            }
+            set
+            {
+                Values[nameof(CameraSourceDeviceId)] = value;
+                SetProperty(ref _CameraSourceDeviceId, value, nameof(CameraSourceDeviceId));
+            }
+        }
+
+
 
         public event PropertyChangedEventHandler PropertyChanged;
         protected virtual void OnPropertyChanged(string propertyName)

@@ -91,7 +91,7 @@ namespace WildlifeCamera
                 SocketClientService socketClientService = new SocketClientService(_loggerService);
                 MemoryStream memoryStream = await socketClientService.StartClient(_SettingsService.RemoteServerIp,
                     _SettingsService.RemoteServerPortnumber, request);
-                if (memoryStream != null)
+                if (memoryStream != null && memoryStream.Length != 0)
                 {
                     SoftwareBitmap softwareBitmap = await memoryStream.ToSoftwareBitmapAsync();
                     await SetImageControl(softwareBitmap);

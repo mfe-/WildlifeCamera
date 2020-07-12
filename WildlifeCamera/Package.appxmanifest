@@ -1,10 +1,10 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" IgnorableNamespaces="uap mp">
-  <Identity Name="05965e36-56f4-4a56-b0f0-35be57784d0b" Publisher="CN=mfe" Version="1.0.31.0" />
-  <mp:PhoneIdentity PhoneProductId="05965e36-56f4-4a56-b0f0-35be57784d0b" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+  <Identity Name="8273mfetzel.Wildlifecamera" Publisher="CN=marti" Version="1.0.33.0" />
+  <mp:PhoneIdentity PhoneProductId="898dbb6a-96cf-4192-888f-94d8890c3e08" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
-    <DisplayName>WildlifeCamera</DisplayName>
-    <PublisherDisplayName>mfe</PublisherDisplayName>
+    <DisplayName>Wildlife camera</DisplayName>
+    <PublisherDisplayName>Get-the-solution</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
@@ -15,7 +15,7 @@
   </Resources>
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="WildlifeCamera.App">
-      <uap:VisualElements DisplayName="WildlifeCamera" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" Description="WildlifeCamera" BackgroundColor="transparent">
+      <uap:VisualElements DisplayName="Wildlife camera" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" Description="WildlifeCamera" BackgroundColor="transparent">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png">
         </uap:DefaultTile>
         <uap:SplashScreen Image="Assets\SplashScreen.png" />

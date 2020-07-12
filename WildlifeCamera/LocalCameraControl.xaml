@@ -29,10 +29,15 @@
                 <Image Grid.Column="1" x:Name="imageControlM" Stretch="Uniform" />
             </Grid>
 
-            <StackPanel Orientation="Horizontal" Grid.Row="1" VerticalAlignment="Top">
-                <Button Content="Stop/Start Picture" Click="Button_StartStopClick" />
-                <Button Content="Take Picture" Click="Button_TakePictureClickAsync" />
-                <Button Content="Take Reference Picture" Click="ButtonTakeReferencePicture_Click" />
+            <StackPanel Orientation="Vertical" Grid.Row="1">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Stop/Start Picture" Click="Button_StartStopClick" />
+                    <Button Content="Take Picture" Click="Button_TakePictureClickAsync" />
+                    <Button Content="Take Reference Picture" Click="ButtonTakeReferencePicture_Click" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Select Camera Source" Click="ButtonSelectCameraSource_Click"></Button>
+                </StackPanel>
                 <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                     <TextBlock Text="You can connect to this local Server using the following ips:" />
                     <ListBox ItemsSource="{Binding Path=LocalHostnames}" ScrollViewer.VerticalScrollBarVisibility="Auto">
@@ -44,15 +49,17 @@
                     </ListBox>
                 </StackPanel>
             </StackPanel>
+
+
             <StackPanel Grid.Column="1" Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Top">
                 <Button Content="Substract" Click="ButtonSubstract_ClickAsync" />
                 <Button Content="Gray" Click="Buttongray_ClickAsync" />
                 <Button Content="Set Standard deviation" Click="ButtonSetStandard_deviation_ClickAsync" />
                 <StackPanel Orientation="Horizontal">
-                   <TextBlock x:Name="ButtonSetStandard_deviationTextBlock" Text="" />
+                    <TextBlock x:Name="ButtonSetStandard_deviationTextBlock" Text="" />
                     <ProgressRing IsActive="{Binding Path=IsStandardDeviationRunning,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
-                
+
                 <TextBlock x:Name="subtractTextBlock" Text="" />
             </StackPanel>
         </Grid>

@@ -275,5 +275,25 @@ namespace WildlifeCamera
             OnPropertyChanged(propertyName);
             return true;
         }
+
+        private async void ButtonSelectCameraSource_Click(object sender, RoutedEventArgs e)
+        {
+
+            SelectDeviceDialog selectDeviceDialog = new SelectDeviceDialog(await _mediaCaptureService.GetDevicesAsync());
+            await selectDeviceDialog.ShowAsync();
+            if (selectDeviceDialog.SelectedDeviceInformation != null)
+            {
+                _SettingsService.CameraSourceDeviceId = selectDeviceDialog.SelectedDeviceInformation.Id;
+            }
+            //stop camera
+            _mediaCaptureService?.MediaCapture?.StopPreviewAsync();
+            await _mediaCaptureService?.CleanupCameraAsync();
+            CaptureControl.Source = null;
+            //restart with new id
+            await _mediaCaptureService.InitializeCameraAsync(_SettingsService.CameraSourceDeviceId);
+            // Prevent the device from sleeping while the preview is running
+            await StartPreviewAsync();
+
+        }
     }
 }

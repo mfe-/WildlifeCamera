@@ -84,11 +84,18 @@ namespace WildlifeCamera
                 SetBackGroundColor();
                 _SettingsService.PropertyChanged += SettingsService_PropertyChanged;
 
-                //SelectDeviceDialog selectDeviceDialog = new SelectDeviceDialog();
-                //selectDeviceDialog.ShowAsync();
+                if (String.IsNullOrEmpty(_SettingsService.CameraSourceDeviceId))
+                {
+                    SelectDeviceDialog selectDeviceDialog = new SelectDeviceDialog(await _mediaCaptureService.GetDevicesAsync());
+                    await selectDeviceDialog.ShowAsync();
+                    if (selectDeviceDialog.SelectedDeviceInformation != null)
+                    {
+                        _SettingsService.CameraSourceDeviceId = selectDeviceDialog.SelectedDeviceInformation.Id;
+                    }
+                }
 
                 //camera stuff
-                await _mediaCaptureService.InitializeCameraAsync();
+                await _mediaCaptureService.InitializeCameraAsync(_SettingsService.CameraSourceDeviceId);
                 // Prevent the device from sleeping while the preview is running
                 _displayRequest.RequestActive();
                 await _localCameraControl.StartPreviewAsync();
@@ -149,7 +156,7 @@ namespace WildlifeCamera
         }
         private async void Current_ResumingAsync(object sender, object e)
         {
-            await _mediaCaptureService.InitializeCameraAsync();
+            await _mediaCaptureService.InitializeCameraAsync(_SettingsService.CameraSourceDeviceId);
             // Prevent the device from sleeping while the preview is running
             _displayRequest.RequestActive();
             await _localCameraControl.StartPreviewAsync();
