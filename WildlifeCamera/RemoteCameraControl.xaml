@@ -17,6 +17,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition />
                 <RowDefinition />
+                <RowDefinition />
             </Grid.RowDefinitions>
             <Image Grid.Column="0" Grid.Row="0" x:Name="remoteImageControl" Stretch="Uniform" />
             <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal">
@@ -27,6 +28,8 @@
                     <TextBlock Text="port of remote camera" />
                     <TextBox Text="{Binding Path=SettingsService.RemoteServerPortnumber,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" MaxLength="4" InputScope="Number" />
                 </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal">
                 <ComboBox ItemsSource="{Binding Path=Requestcommands}" 
                           SelectedItem="{Binding Path=SelectedCommand,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" />
                 <Button Content="Send command to server" Click="ButtonSendCommand_ClickAsync" />

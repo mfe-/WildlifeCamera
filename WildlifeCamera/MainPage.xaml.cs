@@ -93,12 +93,15 @@ namespace WildlifeCamera
                         _SettingsService.CameraSourceDeviceId = selectDeviceDialog.SelectedDeviceInformation.Id;
                     }
                 }
+                if(!String.IsNullOrEmpty(_SettingsService.CameraSourceDeviceId))
+                {
+                    //camera stuff
+                    await _mediaCaptureService.InitializeCameraAsync(_SettingsService.CameraSourceDeviceId);
+                    // Prevent the device from sleeping while the preview is running
+                    _displayRequest.RequestActive();
+                    await _localCameraControl.StartPreviewAsync();
+                }
 
-                //camera stuff
-                await _mediaCaptureService.InitializeCameraAsync(_SettingsService.CameraSourceDeviceId);
-                // Prevent the device from sleeping while the preview is running
-                _displayRequest.RequestActive();
-                await _localCameraControl.StartPreviewAsync();
                 //start server
                 await _socketServerService.StartServer();
             }

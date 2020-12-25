@@ -53,11 +53,10 @@ namespace WildlifeCamera
         {
             
             SettingsService settingsService = new SettingsService();
-
-            MediaCaptureService mediaCaptureService = new MediaCaptureService();
-
             LoggerService loggerService = new LoggerService();
+            MediaCaptureService mediaCaptureService = new MediaCaptureService(loggerService);
 
+         
             WildService wildService = new WildService(mediaCaptureService);
 
             var coreDispatcher = Windows.ApplicationModel.Core.CoreApplication.MainView.CoreWindow.Dispatcher;
