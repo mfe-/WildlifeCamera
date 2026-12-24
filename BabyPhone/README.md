@@ -1,0 +1,45 @@
+# BabyPhone MVP
+
+Android builds use a local WebRTCme source checkout because WebRTCme 26.11.2 does not implement all Android `PeerConnection.Observer` callbacks. An ICE connection otherwise aborts the Android process with `AbstractMethodError`. The same local patch exposes live front/back camera switching and keeps remote video tracks from being mistaken for local camera tracks when their IDs collide with device camera IDs.
+
+From the repository root, recreate the patched checkout if `.webrtcme-src` is missing:
+
+```powershell
+git clone https://github.com/melihercan/WebRTCme.git .webrtcme-src
+git -C .webrtcme-src checkout a0940963aea28cc6f1b6fbea2c1383ac44d74794
+git -C .webrtcme-src apply ../BabyPhone/patches/webrtcme-android-fixes.patch
+```
+
+Build for the 32-bit test phone:
+
+```powershell
+dotnet build BabyPhone/BabyPhone.csproj -f net10.0-android -p:RuntimeIdentifier=android-arm -p:EmbedAssembliesIntoApk=true
+```
+
+The Windows target uses the published WebRTCme packages and builds independently:
+
+```powershell
+dotnet build BabyPhone/BabyPhone.csproj -f net10.0-windows10.0.22621.0
+```
+
+For deployment and debugging, follow the repository's ADB-over-WLAN instructions.
+
+## Switch the sender camera from the receiver
+
+Start the Android sender, pair and connect the receiver, then use **Front camera** or **Back camera** below the receiver's Connect button. The receiver sends an authenticated command over the local signaling connection. The sender switches its existing video track without renegotiating the call; its own camera picker and saved camera preference update too.
+
+## Sound controls
+
+**Transmit sound** on the sender mutes or unmutes its microphone track without stopping video. **Play sound** on the receiver mutes or unmutes only that device's incoming audio track; it does not change what the sender transmits. Both choices are saved across app restarts and apply when a stream starts or reconnects.
+
+On Android, receiver audio is routed to the phone's loudspeaker while the receiver page is active (rather than the quiet earpiece). Check both sound switches and the receiver's call volume if video arrives but no sound is audible.
+
+## Sender screen and lock
+
+While the Android sender is capturing, the app keeps its screen awake to prevent the normal idle timeout from locking it. Stopping capture restores the device's normal screen timeout. Pressing the power button can still lock the phone; the existing camera/microphone foreground service is intended to keep capture running in the background, but lock-screen behavior depends on the device and should be tested separately.
+
+## Sender battery
+
+After connecting, the receiver shows the sender's battery percentage and whether it is charging. It refreshes every 30 seconds through the authenticated local signaling connection. If the sender reports no battery level (for example, on a desktop) or cannot be reached, the box shows that the value is unavailable rather than displaying a stale percentage.
+
+Android declares `android.permission.BATTERY_STATS` in its manifest because .NET MAUI's battery API requires that declaration.

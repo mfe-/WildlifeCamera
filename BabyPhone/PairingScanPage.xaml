@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:zxing="clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.Maui.Controls"
+             x:Class="BabyPhone.PairingScanPage"
+             Title="Scan pairing QR">
+    <VerticalStackLayout Padding="16" Spacing="12">
+        <Label Text="Point the camera at the sender QR code." FontSize="18" />
+        <zxing:CameraBarcodeReaderView x:Name="Scanner" HeightRequest="420" BarcodesDetected="OnBarcodesDetected" />
+        <Label x:Name="StatusLabel" Text="Waiting for a QR code..." />
+    </VerticalStackLayout>
+</ContentPage>

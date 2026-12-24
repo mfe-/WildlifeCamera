@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:middleware="clr-namespace:WebRTCme.Middleware;assembly=WebRTCme.Middleware"
+             x:Class="BabyPhone.ReceiverPage"
+             Title="Receiver">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="14">
+            <Label Text="Receiver" FontSize="28" FontAttributes="Bold" />
+            <Label x:Name="StatusLabel" Text="Scan the sender QR code to pair." />
+            <Button Text="Scan sender QR code" Clicked="OnScanClicked" />
+            <Entry x:Name="PairingInput" Placeholder="Or paste the sender pairing code" IsPassword="True" />
+            <Button Text="Pair from code" Clicked="OnPairFromCodeClicked" />
+            <Label x:Name="ProfileLabel" FontSize="15" />
+            <Button x:Name="ConnectButton" Text="Connect to sender" IsEnabled="False" Clicked="OnConnectClicked" />
+            <Border Stroke="#C8CDD3" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="Sender battery" FontAttributes="Bold" />
+                    <Label x:Name="SenderBatteryLabel" Text="Connect to view battery level." />
+                    <ProgressBar x:Name="SenderBatteryBar" Progress="0" IsVisible="False" />
+                </VerticalStackLayout>
+            </Border>
+            <HorizontalStackLayout Spacing="12" VerticalOptions="Center">
+                <Label Text="Play sound" VerticalOptions="Center" />
+                <Switch x:Name="ReceiverSoundSwitch" IsToggled="True" Toggled="OnReceiverSoundToggled" />
+            </HorizontalStackLayout>
+            <HorizontalStackLayout Spacing="12">
+                <Button x:Name="FrontCameraButton" Text="Front camera" IsEnabled="False" Clicked="OnFrontCameraClicked" />
+                <Button x:Name="BackCameraButton" Text="Back camera" IsEnabled="False" Clicked="OnBackCameraClicked" />
+            </HorizontalStackLayout>
+            <Label Text="Remote audio/video:" FontSize="16" />
+            <middleware:Media x:Name="RemotePreview" HeightRequest="320" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

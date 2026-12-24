@@ -1,0 +1,88 @@
+diff --git a/WebRTCme/Platforms/Android/Custom/AndroidSupport.cs b/WebRTCme/Platforms/Android/Custom/AndroidSupport.cs
+index 4f6c051..8732fb8 100644
+--- a/WebRTCme/Platforms/Android/Custom/AndroidSupport.cs
++++ b/WebRTCme/Platforms/Android/Custom/AndroidSupport.cs
+@@ -345,6 +345,37 @@ namespace WebRTCme
+             }
+         }
+ 
++        /// <summary>Switch the active camera while keeping the video track and peer connection.</summary>
++        public static async Task SwitchCameraAsync(IMediaStreamTrack videoTrack, bool front)
++        {
++            ArgumentNullException.ThrowIfNull(videoTrack);
++
++            var cameraEnum = new Webrtc.Camera2Enumerator(Platform.CurrentActivity.ApplicationContext);
++            var target = cameraEnum.GetDeviceNames().FirstOrDefault(name =>
++                front ? cameraEnum.IsFrontFacing(name) : cameraEnum.IsBackFacing(name));
++            if (target is null)
++                throw new InvalidOperationException($"This device has no {(front ? "front" : "back")} camera.");
++
++            if (!_capturersByTrackId.TryGetValue(videoTrack.Id, out var capturer))
++                throw new InvalidOperationException("Start the camera before switching it.");
++
++            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
++            using var callback = new CameraSwitchCallback(completion);
++            capturer.SwitchCamera(callback, target);
++            if (await completion.Task != front)
++                throw new InvalidOperationException("The camera switched to the wrong side.");
++        }
++
++        sealed class CameraSwitchCallback(TaskCompletionSource<bool> completion) : Java.Lang.Object,
++            Webrtc.ICameraVideoCapturer.ICameraSwitchHandler
++        {
++            public void OnCameraSwitchDone(bool isFrontCamera) => completion.TrySetResult(isFrontCamera);
++
++            public void OnCameraSwitchError(string errorDescription) =>
++                completion.TrySetException(new InvalidOperationException(
++                    errorDescription ?? "The camera could not be switched."));
++        }
++
+         public static void SetTrack(IMediaStreamTrack videoTrack, Webrtc.SurfaceViewRenderer rendererView,
+             global::Android.Content.Context context/*, Webrtc.IEglBaseContext eglBaseContext*/)
+         {
+@@ -359,7 +390,12 @@ namespace WebRTCme
+ 
+             var cameraEnum = new Webrtc.Camera2Enumerator(context);
+             var cameraDevices = cameraEnum.GetDeviceNames();
+-            var isCamera = cameraDevices.Any(device => device == videoTrack.Id);
++            // A remote video track can have the same id as this device's camera ("0"
++            // on the Fairphone). Only local capture tracks have a camera source to
++            // initialize; treating a remote track as local throws KeyNotFoundException
++            // and crashes the receiver as soon as its video arrives.
++            var isCamera = _localCaptureTrackIds.ContainsKey(videoTrack.Id) &&
++                cameraDevices.Any(device => device == videoTrack.Id);
+ 
+             if (isCamera)
+             {
+diff --git a/WebRTCme/Platforms/Android/RTCPeerConnection.cs b/WebRTCme/Platforms/Android/RTCPeerConnection.cs
+index 1b544e8..2518f65 100644
+--- a/WebRTCme/Platforms/Android/RTCPeerConnection.cs
++++ b/WebRTCme/Platforms/Android/RTCPeerConnection.cs
+@@ -607,6 +607,27 @@ namespace WebRTCme.Android
+ 
+         }
+ 
++        // The Java Observer default method bounces back into an abstract Java proxy
++        // method unless the managed implementation supplies it explicitly. libwebrtc
++        // calls this as soon as ICE starts checking; without it the app aborts with
++        // AbstractMethodError from the native signaling thread.
++        void Webrtc.PeerConnection.IObserver.OnStandardizedIceConnectionChange(
++            Webrtc.PeerConnection.IceConnectionState state)
++        {
++            OnIceConnectionStateChange?.Invoke(this, EventArgs.Empty);
++        }
++
++        // Java default observer methods otherwise bounce into abstract proxy methods
++        // and abort libwebrtc's signaling thread when ICE selects a route.
++        void Webrtc.PeerConnection.IObserver.OnSelectedCandidatePairChanged(
++            Webrtc.CandidatePairChangeEvent candidatePair)
++        {
++        }
++
++        void Webrtc.PeerConnection.IObserver.OnRemoveTrack(Webrtc.RtpReceiver receiver)
++        {
++        }
++
+         public void OnIceConnectionReceivingChange(bool p0)
+         {
+         }

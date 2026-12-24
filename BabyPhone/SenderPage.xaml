@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:middleware="clr-namespace:WebRTCme.Middleware;assembly=WebRTCme.Middleware"
+             x:Class="BabyPhone.SenderPage"
+             Title="Sender">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="14">
+            <Label Text="Sender" FontSize="28" FontAttributes="Bold" />
+            <Label x:Name="StatusLabel" Text="Press start to request camera and microphone access." />
+            <Picker x:Name="CameraPicker" Title="Camera" SelectedIndexChanged="OnCameraSelectionChanged">
+                <Picker.Items>
+                    <x:String>Front camera</x:String>
+                    <x:String>Back camera</x:String>
+                </Picker.Items>
+            </Picker>
+            <HorizontalStackLayout Spacing="12" VerticalOptions="Center">
+                <Label Text="Transmit sound" VerticalOptions="Center" />
+                <Switch x:Name="SenderSoundSwitch" IsToggled="True" Toggled="OnSenderSoundToggled" />
+            </HorizontalStackLayout>
+            <Button x:Name="StartButton" Text="Start camera and microphone" Clicked="OnStartClicked" />
+            <Label Text="The screen stays on while sending and returns to its normal timeout after Stop. The power button can still lock the phone." FontSize="12" />
+            <middleware:Media x:Name="Preview" />
+            <Label Text="Scan this QR code on the receiver device:" />
+            <zxing:BarcodeGeneratorView xmlns:zxing="clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.Maui.Controls"
+                                        x:Name="PairingCode" HeightRequest="260" WidthRequest="260"
+                                        HorizontalOptions="Center" Format="QrCode" />
+            <Label x:Name="PairingText" FontSize="12" LineBreakMode="CharacterWrap" />
+            <Button Text="Stop" Clicked="OnStopClicked" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
