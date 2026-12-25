@@ -25,4 +25,9 @@ public partial class MainPage : ContentPage
 		services.GetRequiredService<RtcMediaService>().StopLocalMedia();
 		await Navigation.PushAsync(new ReceiverPage());
 	}
+
+	private async void OnAboutClicked(object? sender, EventArgs e)
+	{
+		await Navigation.PushAsync(new AboutPage());
+	}
 }

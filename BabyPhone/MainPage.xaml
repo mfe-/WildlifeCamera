@@ -10,6 +10,8 @@
                 Clicked="OnSenderClicked" />
         <Button Text="Receiver – watch and listen"
                 Clicked="OnReceiverClicked" />
+        <Button Text="About"
+                Clicked="OnAboutClicked" />
         <Label Text="The MVP uses local WLAN pairing. Wake-noise detection and background hardening will follow after the media path is stable."
                FontSize="13" TextColor="Gray" />
     </VerticalStackLayout>
