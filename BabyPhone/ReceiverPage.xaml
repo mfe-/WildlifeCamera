@@ -11,6 +11,15 @@
             <Button Text="Scan sender QR code" Clicked="OnScanClicked" />
             <Entry x:Name="PairingInput" Placeholder="Or paste the sender pairing code" IsPassword="True" />
             <Button Text="Pair from code" Clicked="OnPairFromCodeClicked" />
+            <Border Stroke="#C8CDD3" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Trusted senders" FontAttributes="Bold" />
+                    <Picker x:Name="TrustedSenderPicker" Title="Select a trusted sender"
+                            SelectedIndexChanged="OnTrustedSenderSelected" />
+                    <Button Text="Remove selected sender" Clicked="OnRemoveTrustedSenderClicked"
+                            IsEnabled="False" x:Name="RemoveTrustedSenderButton" />
+                </VerticalStackLayout>
+            </Border>
             <Label x:Name="ProfileLabel" FontSize="15" />
             <Border Stroke="#C8CDD3" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12">
                 <VerticalStackLayout Spacing="6">

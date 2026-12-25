@@ -23,6 +23,7 @@ public sealed class LocalSignalingService
 
     readonly IWebRtc _webRtc = CrossWebRtc.Current;
     readonly RtcMediaService _media;
+    readonly PairingService _pairing;
     readonly object _sync = new();
     TcpListener? _listener;
     CancellationTokenSource? _cts;
@@ -41,9 +42,14 @@ public sealed class LocalSignalingService
         _receiverPeer?.ConnectionState ?? RTCPeerConnectionState.Closed;
     public event Action<IMediaStream>? RemoteStreamAvailable;
     public event Action<RTCPeerConnectionState>? ReceiverConnectionStateChanged;
+    public event Action? TrustedReceiverAdded;
     EventHandler? _receiverConnectionStateHandler;
 
-    public LocalSignalingService(RtcMediaService media) => _media = media;
+    public LocalSignalingService(RtcMediaService media, PairingService pairing)
+    {
+        _media = media;
+        _pairing = pairing;
+    }
 
     public void SetReceiverSoundEnabled(bool enabled)
     {
@@ -129,7 +135,8 @@ public sealed class LocalSignalingService
         // JsonContent streams using chunked transfer encoding on some handlers; the
         // minimal sender HTTP parser expects a Content-Length body.
         using var answerContent = new StringContent(JsonSerializer.Serialize(
-            new SignalDescription(nameof(RTCSdpType.Answer), answer.Sdp, ice.Candidates, offer.SessionId), JsonOptions),
+            new SignalDescription(nameof(RTCSdpType.Answer), answer.Sdp, ice.Candidates, offer.SessionId,
+                _pairing.GetLocalDeviceId(), _pairing.GetLocalDeviceName()), JsonOptions),
             Encoding.UTF8, "application/json");
         using var answerResponse = await client.PostAsync("answer", answerContent, cancellationToken);
         if (!answerResponse.IsSuccessStatusCode)
@@ -279,6 +286,15 @@ public sealed class LocalSignalingService
                 {
                     if (!_senderPeers.TryGetValue(answer.SessionId, out session!))
                         throw new InvalidOperationException("The receiver session is no longer available.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(answer.ReceiverId))
+                {
+                    _pairing.SaveTrustedReceiver(new TrustedReceiver(
+                        answer.ReceiverId,
+                        string.IsNullOrWhiteSpace(answer.ReceiverName) ? "Receiver" : answer.ReceiverName,
+                        DateTimeOffset.UtcNow));
+                    TrustedReceiverAdded?.Invoke();
                 }
 
                 await session.Peer.SetRemoteDescription(answer.ToWebRtc());
@@ -457,7 +473,7 @@ public sealed class LocalSignalingService
     sealed record CameraCommand(string Camera);
 
     sealed record SignalDescription(string Type, string Sdp, RTCIceCandidateInit[]? Candidates = null,
-        string? SessionId = null)
+        string? SessionId = null, string? ReceiverId = null, string? ReceiverName = null)
     {
         public RTCSessionDescriptionInit ToWebRtc() =>
             new() { Type = Enum.Parse<RTCSdpType>(Type, true), Sdp = Sdp };

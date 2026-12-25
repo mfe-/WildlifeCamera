@@ -17,6 +17,8 @@ public partial class SenderPage : ContentPage
     bool _switchingCamera;
     bool _allowNavigation;
     bool _backConfirmationInProgress;
+    CancellationTokenSource? _pairingRefreshCancellation;
+    readonly List<TrustedReceiver> _trustedReceivers = [];
 
     public SenderPage()
     {
@@ -45,6 +47,8 @@ public partial class SenderPage : ContentPage
         _media.CameraChanged += OnCameraChanged;
         _pairing ??= services.GetRequiredService<PairingService>();
         _signaling ??= services.GetRequiredService<LocalSignalingService>();
+        _signaling.TrustedReceiverAdded -= OnTrustedReceiverAdded;
+        _signaling.TrustedReceiverAdded += OnTrustedReceiverAdded;
         CameraPicker.IsVisible = OperatingSystem.IsAndroid();
         _loadingCameraSelection = true;
         CameraPicker.SelectedIndex = _media.CurrentCamera == SenderCamera.Back ? 1 : 0;
@@ -58,9 +62,9 @@ public partial class SenderPage : ContentPage
         _loadingDimSelection = false;
         StartButton.IsEnabled = !_signaling.IsRunning;
         StopButton.IsEnabled = _signaling.IsRunning;
-        _payload ??= _pairing.CreateSenderPayload("Kinderzimmer", LocalSignalingService.DefaultPort);
-        PairingCode.Value = _pairing.Encode(_payload);
-        PairingText.Text = PairingCode.Value;
+        RefreshPairingCodeIfNeeded();
+        StartPairingCodeRefresh();
+        LoadTrustedReceivers();
         PairingActionStatus.Text = string.Empty;
         Shell.Current.Navigating -= OnShellNavigating;
         Shell.Current.Navigating += OnShellNavigating;
@@ -70,8 +74,90 @@ public partial class SenderPage : ContentPage
     {
         if (_media is not null)
             _media.CameraChanged -= OnCameraChanged;
+        StopPairingCodeRefresh();
+        if (_signaling is not null)
+            _signaling.TrustedReceiverAdded -= OnTrustedReceiverAdded;
         Shell.Current.Navigating -= OnShellNavigating;
         base.OnDisappearing();
+    }
+
+    void OnTrustedReceiverAdded() =>
+        MainThread.BeginInvokeOnMainThread(LoadTrustedReceivers);
+
+    void LoadTrustedReceivers()
+    {
+        _trustedReceivers.Clear();
+        _trustedReceivers.AddRange(_pairing?.GetTrustedReceivers() ?? []);
+        TrustedReceiverPicker.Items.Clear();
+        foreach (var receiver in _trustedReceivers)
+            TrustedReceiverPicker.Items.Add($"{receiver.ReceiverName} ({receiver.LastConnectedAt.LocalDateTime:g})");
+
+        TrustedReceiverPicker.SelectedIndex = _trustedReceivers.Count > 0 ? 0 : -1;
+        RemoveTrustedReceiverButton.IsEnabled = _trustedReceivers.Count > 0;
+    }
+
+    void OnRemoveTrustedReceiverClicked(object? sender, EventArgs e)
+    {
+        if (_pairing is null || TrustedReceiverPicker.SelectedIndex < 0 ||
+            TrustedReceiverPicker.SelectedIndex >= _trustedReceivers.Count)
+            return;
+
+        var receiver = _trustedReceivers[TrustedReceiverPicker.SelectedIndex];
+        _pairing.RemoveTrustedReceiver(receiver.ReceiverId);
+        LoadTrustedReceivers();
+        PairingActionStatus.Text = "Trusted receiver removed.";
+    }
+
+    void RefreshPairingCodeIfNeeded()
+    {
+        if (_pairing is null)
+            return;
+
+        if (_payload is null || _payload.ExpiresAt <= DateTimeOffset.UtcNow.AddMinutes(1))
+            _payload = _payload is null
+                ? _pairing.CreateSenderPayload("Kinderzimmer", LocalSignalingService.DefaultPort)
+                : _pairing.RefreshSenderPayload(_payload);
+
+        var code = _pairing.Encode(_payload);
+        PairingCode.Value = code;
+        PairingText.Text = code;
+    }
+
+    void StartPairingCodeRefresh()
+    {
+        StopPairingCodeRefresh();
+        var cancellation = new CancellationTokenSource();
+        _pairingRefreshCancellation = cancellation;
+        _ = RefreshPairingCodeAsync(cancellation.Token);
+    }
+
+    void StopPairingCodeRefresh()
+    {
+        _pairingRefreshCancellation?.Cancel();
+        _pairingRefreshCancellation?.Dispose();
+        _pairingRefreshCancellation = null;
+    }
+
+    async Task RefreshPairingCodeAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                if (_payload?.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
+                    continue;
+
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                {
+                    RefreshPairingCodeIfNeeded();
+                    PairingActionStatus.Text = "Pairing QR code refreshed.";
+                });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
     }
 
     protected override bool OnBackButtonPressed()

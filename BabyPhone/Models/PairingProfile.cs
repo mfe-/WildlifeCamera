@@ -9,6 +9,11 @@ public sealed record PairingProfile(
     string? CertificateFingerprint,
     DateTimeOffset PairedAt);
 
+public sealed record TrustedReceiver(
+    string ReceiverId,
+    string ReceiverName,
+    DateTimeOffset LastConnectedAt);
+
 public sealed record PairingQrPayload(
     int Version,
     string SenderId,

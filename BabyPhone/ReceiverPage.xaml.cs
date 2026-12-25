@@ -13,6 +13,8 @@ public partial class ReceiverPage : ContentPage
     bool _connected;
     bool _allowNavigation;
     bool _backConfirmationInProgress;
+    bool _loadingTrustedSenderSelection;
+    readonly List<PairingProfile> _trustedSenders = [];
     CancellationTokenSource? _batteryUpdates;
 
     public ReceiverPage()
@@ -35,7 +37,9 @@ public partial class ReceiverPage : ContentPage
         _loadingSoundSelection = true;
         ReceiverSoundSwitch.IsToggled = _signaling.ReceiverSoundEnabled;
         _loadingSoundSelection = false;
-        LoadStoredProfile();
+        LoadTrustedSenders();
+        if (_profile is not null && !_connected)
+            _ = ConnectToSenderAsync();
         if (_connected)
         {
             ConfigureReceiverAudio();
@@ -196,9 +200,31 @@ public partial class ReceiverPage : ContentPage
         }
     }
 
-    void LoadStoredProfile()
+    void LoadTrustedSenders()
     {
-        _profile = _pairing!.GetStoredProfile();
+        _trustedSenders.Clear();
+        _trustedSenders.AddRange(_pairing!.GetTrustedSenders());
+        _loadingTrustedSenderSelection = true;
+        TrustedSenderPicker.Items.Clear();
+        foreach (var profile in _trustedSenders)
+            TrustedSenderPicker.Items.Add($"{profile.SenderName} ({profile.Host}:{profile.SignalingPort})");
+
+        var selected = _profile is null
+            ? 0
+            : _trustedSenders.FindIndex(x => x.SenderId == _profile.SenderId);
+        if (selected >= 0 && selected < _trustedSenders.Count)
+        {
+            TrustedSenderPicker.SelectedIndex = selected;
+            _profile = _trustedSenders[selected];
+        }
+        else
+        {
+            TrustedSenderPicker.SelectedIndex = -1;
+            _profile = null;
+        }
+        _loadingTrustedSenderSelection = false;
+
+        RemoveTrustedSenderButton.IsEnabled = _trustedSenders.Count > 0 && TrustedSenderPicker.SelectedIndex >= 0;
         if (_profile is null)
             return;
 
@@ -206,7 +232,33 @@ public partial class ReceiverPage : ContentPage
         ConnectionStatusLabel.Text = "Disconnected";
         ReconnectButton.IsVisible = true;
         ReconnectButton.IsEnabled = true;
-        StatusLabel.Text = "Sender pairing is stored.";
+        StatusLabel.Text = "Trusted sender selected. Connecting...";
+    }
+
+    void OnTrustedSenderSelected(object? sender, EventArgs e)
+    {
+        if (_loadingTrustedSenderSelection || TrustedSenderPicker.SelectedIndex < 0 ||
+            TrustedSenderPicker.SelectedIndex >= _trustedSenders.Count)
+            return;
+
+        _profile = _trustedSenders[TrustedSenderPicker.SelectedIndex];
+        RemoveTrustedSenderButton.IsEnabled = true;
+        ProfileLabel.Text = $"Paired with {_profile.SenderName} ({_profile.Host}:{_profile.SignalingPort})";
+        _ = ConnectToSenderAsync();
+    }
+
+    void OnRemoveTrustedSenderClicked(object? sender, EventArgs e)
+    {
+        if (TrustedSenderPicker.SelectedIndex < 0 ||
+            TrustedSenderPicker.SelectedIndex >= _trustedSenders.Count)
+            return;
+
+        var removed = _trustedSenders[TrustedSenderPicker.SelectedIndex];
+        _pairing!.RemoveTrustedSender(removed.SenderId);
+        if (_profile?.SenderId == removed.SenderId)
+            _profile = null;
+        LoadTrustedSenders();
+        StatusLabel.Text = "Trusted sender removed.";
     }
 
     async void OnScanClicked(object? sender, EventArgs e)
@@ -234,6 +286,7 @@ public partial class ReceiverPage : ContentPage
         _connected = false;
         ShowBatteryUnavailable("Connect to view battery level.");
         _profile = profile;
+        LoadTrustedSenders();
         FrontCameraButton.IsEnabled = false;
         BackCameraButton.IsEnabled = false;
         ProfileLabel.Text = $"Paired with {profile.SenderName} ({profile.Host}:{profile.SignalingPort})";

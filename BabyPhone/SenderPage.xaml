@@ -46,6 +46,14 @@
                 <Button Grid.Column="1" Text="Share code" Clicked="OnSharePairingCodeClicked" />
             </Grid>
             <Label x:Name="PairingActionStatus" FontSize="12" />
+            <Border Stroke="#C8CDD3" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Trusted receivers" FontAttributes="Bold" />
+                    <Picker x:Name="TrustedReceiverPicker" Title="No trusted receivers yet" />
+                    <Button Text="Remove selected receiver" Clicked="OnRemoveTrustedReceiverClicked"
+                            IsEnabled="False" x:Name="RemoveTrustedReceiverButton" />
+                </VerticalStackLayout>
+            </Border>
             <Button x:Name="StopButton" Text="Stop" IsEnabled="False" Clicked="OnStopClicked" />
         </VerticalStackLayout>
     </ScrollView>
