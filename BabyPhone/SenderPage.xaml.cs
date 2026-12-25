@@ -15,6 +15,8 @@ public partial class SenderPage : ContentPage
     bool _loadingSoundSelection;
     bool _loadingDimSelection;
     bool _switchingCamera;
+    bool _allowNavigation;
+    bool _backConfirmationInProgress;
 
     public SenderPage()
     {
@@ -55,17 +57,66 @@ public partial class SenderPage : ContentPage
         ScreenDimPicker.SelectedIndex = Array.IndexOf(RtcMediaService.ScreenDimOptions, _media.SenderScreenDimSeconds);
         _loadingDimSelection = false;
         StartButton.IsEnabled = !_signaling.IsRunning;
+        StopButton.IsEnabled = _signaling.IsRunning;
         _payload ??= _pairing.CreateSenderPayload("Kinderzimmer", LocalSignalingService.DefaultPort);
         PairingCode.Value = _pairing.Encode(_payload);
         PairingText.Text = PairingCode.Value;
         PairingActionStatus.Text = string.Empty;
+        Shell.Current.Navigating -= OnShellNavigating;
+        Shell.Current.Navigating += OnShellNavigating;
     }
 
     protected override void OnDisappearing()
     {
         if (_media is not null)
             _media.CameraChanged -= OnCameraChanged;
+        Shell.Current.Navigating -= OnShellNavigating;
         base.OnDisappearing();
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_allowNavigation || _signaling?.IsRunning != true)
+            return base.OnBackButtonPressed();
+
+        _ = ConfirmStopAndNavigateBackAsync();
+        return true;
+    }
+
+    async void OnShellNavigating(object? sender, ShellNavigatingEventArgs e)
+    {
+        if (_allowNavigation || _signaling?.IsRunning != true ||
+            e.Source is not (ShellNavigationSource.Pop or ShellNavigationSource.PopToRoot))
+            return;
+
+        e.Cancel();
+        await ConfirmStopAndNavigateBackAsync();
+    }
+
+    async Task ConfirmStopAndNavigateBackAsync()
+    {
+        if (_backConfirmationInProgress)
+            return;
+
+        _backConfirmationInProgress = true;
+        try
+        {
+            var stop = await DisplayAlert(
+                "Übertragung beenden?",
+                "Möchten Sie die Übertragung beenden? Kamera, Mikrofon und Verbindungen werden beendet.",
+                "Ja",
+                "Nein");
+            if (!stop)
+                return;
+
+            await StopStreamingAsync();
+            _allowNavigation = true;
+            await Navigation.PopAsync();
+        }
+        finally
+        {
+            _backConfirmationInProgress = false;
+        }
     }
 
     void OnCameraChanged(SenderCamera camera)
@@ -199,23 +250,34 @@ public partial class SenderPage : ContentPage
             Preview.Stream = await _media!.StartLocalCameraAndMicrophoneAsync(_media.CurrentCamera);
             await _signaling!.StartAsync(_payload!, Preview.Stream);
             StartButton.IsEnabled = false;
+            StopButton.IsEnabled = true;
             StatusLabel.Text = $"{_media.CurrentCamera} camera and microphone are active. Listening on {_payload!.Host}:{_payload.SignalingPort}.";
         }
         catch (Exception ex)
         {
             Preview.Stream = null;
             _media?.StopLocalMedia();
+            StartButton.IsEnabled = true;
+            StopButton.IsEnabled = false;
             StatusLabel.Text = $"Could not start media: {ex.Message}";
         }
     }
 
     async void OnStopClicked(object? sender, EventArgs e)
     {
+        await StopStreamingAsync();
+        StartButton.IsEnabled = true;
+        StopButton.IsEnabled = false;
+        StatusLabel.Text = "Stopped.";
+    }
+
+    async Task StopStreamingAsync()
+    {
         if (_signaling is not null)
             await _signaling.StopAsync();
         Preview.Stream = null;
         _media?.StopLocalMedia();
         StartButton.IsEnabled = true;
-        StatusLabel.Text = "Stopped.";
+        StopButton.IsEnabled = false;
     }
 }
