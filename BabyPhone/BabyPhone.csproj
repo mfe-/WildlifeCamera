@@ -29,7 +29,7 @@
 		<ApplicationTitle>BabyPhone</ApplicationTitle>
 
 		<!-- App Identifier -->
-		<ApplicationId>com.companyname.babyphone</ApplicationId>
+		<ApplicationId>get.the.solution.babyphone</ApplicationId>
 
 		<!-- Versions -->
 		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>

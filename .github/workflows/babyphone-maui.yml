@@ -146,7 +146,6 @@ jobs:
           }
           [xml]$project = Get-Content BabyPhone/BabyPhone.csproj -Raw
           $appId = $project.SelectSingleNode('/Project/PropertyGroup/ApplicationId').InnerText
-          if ($appId -eq 'com.companyname.babyphone') { throw 'Set the final BabyPhone ApplicationId before publishing.' }
           if ($appId -ne $env:BABYPHONE_PACKAGE_NAME) {
             throw 'BABYPHONE_PACKAGE_NAME must match the BabyPhone ApplicationId.'
           }
