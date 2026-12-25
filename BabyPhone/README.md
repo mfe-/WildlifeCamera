@@ -24,6 +24,12 @@ dotnet build BabyPhone/BabyPhone.csproj -f net10.0-windows10.0.22621.0
 
 For deployment and debugging, follow the repository's ADB-over-WLAN instructions.
 
+## CI and app versions
+
+The [BabyPhone workflow](../.github/workflows/babyphone-maui.yml) validates Windows and Android on pushes and pull requests. The Android job recreates the pinned WebRTCme checkout with the tracked patch and retains an installable 32-bit debug APK. It uses the same version scheme as `t`: `yyMMdd.<workflow run number>.<run attempt>` for the visible Android version and `<run number> * 100 + <run attempt>` for the Android version code (offset 0 for this new app). The build fixes assembly and file versions at `1.0.0.0` because the date component is too large for an assembly version. See [Get-AppVersion.ps1](../scripts/Get-AppVersion.ps1).
+
+The Google Play internal-test job is prepared but disabled by default. It runs only from `master` when `BABYPHONE_PLAY_ENABLED` is set to `true`, or for a manual workflow run with `publish_internal` selected. Before enabling it, replace the placeholder `ApplicationId` with the final Play package ID, create the app in Play Console, configure the BabyPhone upload key and Google service account in Azure Key Vault, and set these GitHub repository variables: `BABYPHONE_PACKAGE_NAME`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_KEYVAULT_NAME`, `ANDROID_KEYSTORE_SECRET_NAME`, `ANDROID_PASSWORD_SECRET_NAME`, `ANDROID_KEY_ALIAS`, and `GOOGLE_PLAY_CREDENTIALS_SECRET_NAME`. The OIDC identity also needs Key Vault access. The workflow verifies the package ID, signs and checks the AAB, retains it as an artifact, and then publishes to the internal track. Do not reuse the `t` upload key for BabyPhone unless the Play Console configuration explicitly calls for it.
+
 ## Share a pairing code
 
 On the sender, long-press either the QR code or the printed code to copy the complete pairing string. **Copy code** does the same; **Share code** opens the system share sheet so the string can be sent through a messenger. The receiver can use the pasted string instead of scanning the QR code. Treat the pairing string as a private access code.
