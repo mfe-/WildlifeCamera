@@ -11,8 +11,16 @@
             <Button Text="Scan sender QR code" Clicked="OnScanClicked" />
             <Entry x:Name="PairingInput" Placeholder="Or paste the sender pairing code" IsPassword="True" />
             <Button Text="Pair from code" Clicked="OnPairFromCodeClicked" />
+            <Border Stroke="#C8CDD3" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Trusted senders" FontAttributes="Bold" />
+                    <Picker x:Name="TrustedSenderPicker" Title="Select a trusted sender"
+                            SelectedIndexChanged="OnTrustedSenderSelected" />
+                    <Button Text="Remove selected sender" Clicked="OnRemoveTrustedSenderClicked"
+                            IsEnabled="False" x:Name="RemoveTrustedSenderButton" />
+                </VerticalStackLayout>
+            </Border>
             <Label x:Name="ProfileLabel" FontSize="15" />
-            <Button x:Name="ConnectButton" Text="Connect to sender" IsEnabled="False" Clicked="OnConnectClicked" />
             <Border Stroke="#C8CDD3" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12">
                 <VerticalStackLayout Spacing="6">
                     <Label Text="Sender battery" FontAttributes="Bold" />
@@ -28,6 +36,15 @@
                 <Button x:Name="FrontCameraButton" Text="Front camera" IsEnabled="False" Clicked="OnFrontCameraClicked" />
                 <Button x:Name="BackCameraButton" Text="Back camera" IsEnabled="False" Clicked="OnBackCameraClicked" />
             </HorizontalStackLayout>
+            <Border Stroke="#C8CDD3" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                    <Label Text="Sender connection" FontAttributes="Bold" />
+                    <Label x:Name="ConnectionStatusLabel" Grid.Column="1" Text="Disconnected" />
+                    <Button x:Name="ReconnectButton" Grid.Row="1" Grid.ColumnSpan="2"
+                            Text="Reconnect" IsVisible="False" IsEnabled="False"
+                            Clicked="OnReconnectClicked" />
+                </Grid>
+            </Border>
             <Label Text="Remote audio/video:" FontSize="16" />
             <middleware:Media x:Name="RemotePreview" HeightRequest="320" />
         </VerticalStackLayout>

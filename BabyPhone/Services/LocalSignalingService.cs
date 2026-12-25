@@ -16,19 +16,21 @@ public sealed record SenderBatteryStatus(int? Percent, bool IsCharging);
 public sealed class LocalSignalingService
 {
     public const int DefaultPort = 8765;
+    const int MaxSenderReceivers = 2;
     const string SecretHeader = "X-BabyPhone-Secret";
     const string ReceiverSoundPreferenceKey = "receiver_sound_enabled";
     static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     readonly IWebRtc _webRtc = CrossWebRtc.Current;
     readonly RtcMediaService _media;
+    readonly PairingService _pairing;
     readonly object _sync = new();
     TcpListener? _listener;
     CancellationTokenSource? _cts;
     Task? _acceptLoop;
     PairingQrPayload? _senderPayload;
     IMediaStream? _senderStream;
-    IRTCPeerConnection? _senderPeer;
+    readonly Dictionary<string, SenderPeerSession> _senderPeers = [];
     IRTCPeerConnection? _receiverPeer;
     IMediaStream? _receiverStream;
 
@@ -36,9 +38,18 @@ public sealed class LocalSignalingService
     public string? LastError { get; private set; }
     public bool ReceiverSoundEnabled { get; private set; } =
         Preferences.Default.Get(ReceiverSoundPreferenceKey, true);
+    public RTCPeerConnectionState ReceiverConnectionState =>
+        _receiverPeer?.ConnectionState ?? RTCPeerConnectionState.Closed;
     public event Action<IMediaStream>? RemoteStreamAvailable;
+    public event Action<RTCPeerConnectionState>? ReceiverConnectionStateChanged;
+    public event Action? TrustedReceiverAdded;
+    EventHandler? _receiverConnectionStateHandler;
 
-    public LocalSignalingService(RtcMediaService media) => _media = media;
+    public LocalSignalingService(RtcMediaService media, PairingService pairing)
+    {
+        _media = media;
+        _pairing = pairing;
+    }
 
     public void SetReceiverSoundEnabled(bool enabled)
     {
@@ -77,6 +88,8 @@ public sealed class LocalSignalingService
     public async Task<IMediaStream> ConnectAsync(PairingProfile profile,
         CancellationToken cancellationToken = default)
     {
+        DisposeReceiverPeer();
+
         // Check reachability before allocating native WebRTC objects. A stopped sender is
         // otherwise reported as a generic peer-connection failure on Windows.
         using var client = new HttpClient { BaseAddress = new Uri($"http://{profile.Host}:{profile.SignalingPort}/"), Timeout = TimeSpan.FromSeconds(10) };
@@ -92,6 +105,9 @@ public sealed class LocalSignalingService
 
         var peer = _webRtc.Window().RTCPeerConnection(new RTCConfiguration());
         _receiverPeer = peer;
+        _receiverConnectionStateHandler = (_, _) =>
+            ReceiverConnectionStateChanged?.Invoke(peer.ConnectionState);
+        peer.OnConnectionStateChanged += _receiverConnectionStateHandler;
         peer.AddTransceiver(MediaStreamTrackKind.Audio,
             new RTCRtpTransceiverInit { Direction = RTCRtpTransceiverDirection.RecvOnly });
         peer.AddTransceiver(MediaStreamTrackKind.Video,
@@ -119,7 +135,8 @@ public sealed class LocalSignalingService
         // JsonContent streams using chunked transfer encoding on some handlers; the
         // minimal sender HTTP parser expects a Content-Length body.
         using var answerContent = new StringContent(JsonSerializer.Serialize(
-            new SignalDescription(nameof(RTCSdpType.Answer), answer.Sdp, ice.Candidates), JsonOptions),
+            new SignalDescription(nameof(RTCSdpType.Answer), answer.Sdp, ice.Candidates, offer.SessionId,
+                _pairing.GetLocalDeviceId(), _pairing.GetLocalDeviceName()), JsonOptions),
             Encoding.UTF8, "application/json");
         using var answerResponse = await client.PostAsync("answer", answerContent, cancellationToken);
         if (!answerResponse.IsSuccessStatusCode)
@@ -181,19 +198,40 @@ public sealed class LocalSignalingService
 
         lock (_sync)
         {
-            _senderPeer?.Close();
-            _senderPeer?.Dispose();
-            _senderPeer = null;
-            _receiverPeer?.Close();
-            _receiverPeer?.Dispose();
-            _receiverPeer = null;
-            _receiverStream = null;
+            DisposeSenderPeers();
+            DisposeReceiverPeer();
         }
 
         _cts?.Dispose();
         _cts = null;
         _listener = null;
         _acceptLoop = null;
+    }
+
+    void DisposeSenderPeers()
+    {
+        foreach (var session in _senderPeers.Values)
+        {
+            session.Peer.OnConnectionStateChanged -= session.StateChangedHandler;
+            session.Peer.Close();
+            session.Peer.Dispose();
+        }
+
+        _senderPeers.Clear();
+    }
+
+    void DisposeReceiverPeer()
+    {
+        lock (_sync)
+        {
+            if (_receiverPeer is not null && _receiverConnectionStateHandler is not null)
+                _receiverPeer.OnConnectionStateChanged -= _receiverConnectionStateHandler;
+            _receiverConnectionStateHandler = null;
+            _receiverPeer?.Close();
+            _receiverPeer?.Dispose();
+            _receiverPeer = null;
+            _receiverStream = null;
+        }
     }
 
     async Task AcceptLoopAsync(CancellationToken cancellationToken)
@@ -239,11 +277,29 @@ public sealed class LocalSignalingService
             {
                 var answer = JsonSerializer.Deserialize<SignalDescription>(request.Body, JsonOptions)
                     ?? throw new InvalidOperationException("The answer is empty.");
-                if (_senderPeer is null)
-                    throw new InvalidOperationException("No sender peer connection exists.");
-                await _senderPeer.SetRemoteDescription(answer.ToWebRtc());
+
+                if (string.IsNullOrWhiteSpace(answer.SessionId))
+                    throw new InvalidOperationException("The receiver session is missing.");
+
+                SenderPeerSession session;
+                lock (_sync)
+                {
+                    if (!_senderPeers.TryGetValue(answer.SessionId, out session!))
+                        throw new InvalidOperationException("The receiver session is no longer available.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(answer.ReceiverId))
+                {
+                    _pairing.SaveTrustedReceiver(new TrustedReceiver(
+                        answer.ReceiverId,
+                        string.IsNullOrWhiteSpace(answer.ReceiverName) ? "Receiver" : answer.ReceiverName,
+                        DateTimeOffset.UtcNow));
+                    TrustedReceiverAdded?.Invoke();
+                }
+
+                await session.Peer.SetRemoteDescription(answer.ToWebRtc());
                 foreach (var candidate in answer.Candidates ?? [])
-                    await _senderPeer.AddIceCandidate(candidate);
+                    await session.Peer.AddIceCandidate(candidate);
                 await WriteResponseAsync(client.GetStream(), 204, "No Content", "");
                 return;
             }
@@ -276,22 +332,61 @@ public sealed class LocalSignalingService
 
     async Task<SignalDescription> CreateSenderOfferAsync(CancellationToken cancellationToken)
     {
+        string sessionId;
+        SenderPeerSession session;
         lock (_sync)
         {
-            _senderPeer?.Close();
-            _senderPeer?.Dispose();
-            _senderPeer = _webRtc.Window().RTCPeerConnection(new RTCConfiguration());
-            _senderPeer.AddTrack(_senderStream!.GetAudioTracks().First(), _senderStream);
-            _senderPeer.AddTrack(_senderStream.GetVideoTracks().First(), _senderStream);
+            if (_senderPeers.Count >= MaxSenderReceivers)
+                throw new InvalidOperationException("The sender already serves the maximum of two receivers.");
+
+            sessionId = Guid.NewGuid().ToString("N");
+            var peer = _webRtc.Window().RTCPeerConnection(new RTCConfiguration());
+            session = new SenderPeerSession(peer, (_, _) => OnSenderConnectionStateChanged(sessionId, peer));
+            _senderPeers.Add(sessionId, session);
+            peer.AddTrack(_senderStream!.GetAudioTracks().First(), _senderStream);
+            peer.AddTrack(_senderStream.GetVideoTracks().First(), _senderStream);
         }
 
-        using var ice = new IceCollector(_senderPeer!);
-        var offer = await _senderPeer!.CreateOffer();
-        await _senderPeer.SetLocalDescription(offer);
-        await ice.WaitAsync(cancellationToken);
-        // WebRTCme's Android LocalDescription wrapper cannot read the native SDP type
-        // and defaults it to Answer. The CreateOffer result has the correct type.
-        return new SignalDescription(nameof(RTCSdpType.Offer), offer.Sdp, ice.Candidates);
+        try
+        {
+            using var ice = new IceCollector(session.Peer);
+            var offer = await session.Peer.CreateOffer();
+            await session.Peer.SetLocalDescription(offer);
+            await ice.WaitAsync(cancellationToken);
+            // WebRTCme's Android LocalDescription wrapper cannot read the native SDP type
+            // and defaults it to Answer. The CreateOffer result has the correct type.
+            return new SignalDescription(nameof(RTCSdpType.Offer), offer.Sdp, ice.Candidates, sessionId);
+        }
+        catch
+        {
+            RemoveSenderPeer(sessionId, session);
+            throw;
+        }
+    }
+
+    void OnSenderConnectionStateChanged(string sessionId, IRTCPeerConnection peer)
+    {
+        if (peer.ConnectionState is not (RTCPeerConnectionState.Failed or RTCPeerConnectionState.Closed))
+            return;
+
+        SenderPeerSession? session;
+        lock (_sync)
+            _senderPeers.TryGetValue(sessionId, out session);
+        if (session is not null)
+            RemoveSenderPeer(sessionId, session);
+    }
+
+    void RemoveSenderPeer(string sessionId, SenderPeerSession session)
+    {
+        lock (_sync)
+        {
+            if (!_senderPeers.Remove(sessionId))
+                return;
+
+            session.Peer.OnConnectionStateChanged -= session.StateChangedHandler;
+            session.Peer.Close();
+            session.Peer.Dispose();
+        }
     }
 
     static bool CryptographicEquals(string left, string right) =>
@@ -377,10 +472,24 @@ public sealed class LocalSignalingService
     sealed record HttpRequest(string Method, string Path, Dictionary<string, string> Headers, string Body);
     sealed record CameraCommand(string Camera);
 
-    sealed record SignalDescription(string Type, string Sdp, RTCIceCandidateInit[]? Candidates = null)
+    sealed record SignalDescription(string Type, string Sdp, RTCIceCandidateInit[]? Candidates = null,
+        string? SessionId = null, string? ReceiverId = null, string? ReceiverName = null)
     {
         public RTCSessionDescriptionInit ToWebRtc() =>
             new() { Type = Enum.Parse<RTCSdpType>(Type, true), Sdp = Sdp };
+    }
+
+    sealed class SenderPeerSession
+    {
+        public SenderPeerSession(IRTCPeerConnection peer, EventHandler stateChangedHandler)
+        {
+            Peer = peer;
+            StateChangedHandler = stateChangedHandler;
+            peer.OnConnectionStateChanged += stateChangedHandler;
+        }
+
+        public IRTCPeerConnection Peer { get; }
+        public EventHandler StateChangedHandler { get; }
     }
 
     sealed class IceCollector : IDisposable
