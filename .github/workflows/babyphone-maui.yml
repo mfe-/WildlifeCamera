@@ -103,10 +103,10 @@ jobs:
     name: Sign Android bundle / publish internal test
     needs: [windows, android]
     if: >-
-      github.ref == 'refs/heads/master' &&
-      ((github.event_name == 'push' && vars.BABYPHONE_PLAY_ENABLED == 'true') ||
-       (github.event_name == 'workflow_dispatch' && inputs.publish_internal))
+      (github.event_name == 'push' && vars.BABYPHONE_PLAY_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_internal)
     runs-on: ubuntu-latest
+    environment: store-signing
     concurrency:
       group: babyphone-google-play-internal
       cancel-in-progress: false
