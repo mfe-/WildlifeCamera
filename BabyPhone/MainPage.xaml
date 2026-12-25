@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="BabyPhone.MainPage">
+
+    <VerticalStackLayout Padding="28" Spacing="18" VerticalOptions="Center">
+        <Label Text="BabyPhone" FontSize="34" FontAttributes="Bold" />
+        <Label Text="Choose how this device will be used." FontSize="17" />
+        <Button Text="Sender – baby room camera and microphone"
+                Clicked="OnSenderClicked" />
+        <Button Text="Receiver – watch and listen"
+                Clicked="OnReceiverClicked" />
+        <Label Text="The MVP uses local WLAN pairing. Wake-noise detection and background hardening will follow after the media path is stable."
+               FontSize="13" TextColor="Gray" />
+    </VerticalStackLayout>
+
+</ContentPage>

@@ -1,0 +1,233 @@
+name: BabyPhone MAUI
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+    inputs:
+      publish_internal:
+        description: Publish a signed Android bundle to Google Play internal testing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows MAUI
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Windows MAUI workload
+        run: dotnet workload install maui-windows
+
+      - name: Restore Windows MAUI target
+        run: dotnet restore BabyPhone/BabyPhone.csproj -p:TargetFramework=net10.0-windows10.0.22621.0
+
+      - name: Build Windows MAUI target
+        run: dotnet build BabyPhone/BabyPhone.csproj --no-restore --framework net10.0-windows10.0.22621.0 --verbosity minimal
+
+  android:
+    name: Android MAUI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+
+      - name: Install Android MAUI workload
+        run: dotnet workload install maui-android
+
+      - name: Prepare patched WebRTCme source
+        shell: pwsh
+        run: ./scripts/Prepare-WebRtcme.ps1
+
+      - name: Compute app version
+        id: version
+        shell: pwsh
+        run: |
+          $version = ./scripts/Get-AppVersion.ps1 -BuildId $env:GITHUB_RUN_NUMBER -Attempt $env:GITHUB_RUN_ATTEMPT
+          "code=$($version.VersionCode)" >> $env:GITHUB_OUTPUT
+          "display=$($version.DisplayVersion)" >> $env:GITHUB_OUTPUT
+          Write-Host "Building BabyPhone $($version.DisplayVersion) (code $($version.VersionCode))"
+
+      - name: Restore Android MAUI target
+        run: dotnet restore BabyPhone/BabyPhone.csproj -p:TargetFramework=net10.0-android -p:RuntimeIdentifier=android-arm
+
+      - name: Build Android MAUI target
+        shell: pwsh
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          DISPLAY_VERSION: ${{ steps.version.outputs.display }}
+        run: |
+          dotnet build BabyPhone/BabyPhone.csproj --no-restore --framework net10.0-android --configuration Debug `
+            -p:RuntimeIdentifier=android-arm -p:EmbedAssembliesIntoApk=true `
+            "-p:ApplicationVersion=$env:VERSION_CODE" "-p:ApplicationDisplayVersion=$env:DISPLAY_VERSION" `
+            -p:AssemblyVersion=1.0.0.0 -p:FileVersion=1.0.0.0 --verbosity minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Retain installable Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BabyPhone-Android-${{ steps.version.outputs.display }}
+          path: BabyPhone/bin/Debug/net10.0-android/android-arm/*-Signed.apk
+          if-no-files-found: error
+
+  google_play:
+    name: Sign Android bundle / publish internal test
+    needs: [windows, android]
+    if: >-
+      (github.event_name == 'push' && vars.BABYPHONE_PLAY_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_internal)
+    runs-on: ubuntu-latest
+    environment: store-signing
+    concurrency:
+      group: babyphone-google-play-internal
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BABYPHONE_PACKAGE_NAME: ${{ vars.BABYPHONE_PACKAGE_NAME }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_KEYVAULT_NAME: ${{ vars.AZURE_KEYVAULT_NAME }}
+      ANDROID_KEYSTORE_SECRET_NAME: ${{ vars.ANDROID_KEYSTORE_SECRET_NAME }}
+      ANDROID_PASSWORD_SECRET_NAME: ${{ vars.ANDROID_PASSWORD_SECRET_NAME }}
+      ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+      GOOGLE_PLAY_CREDENTIALS_SECRET_NAME: ${{ vars.GOOGLE_PLAY_CREDENTIALS_SECRET_NAME }}
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Validate release configuration
+        shell: pwsh
+        run: |
+          $required = @('BABYPHONE_PACKAGE_NAME', 'AZURE_CLIENT_ID', 'AZURE_TENANT_ID',
+            'AZURE_SUBSCRIPTION_ID', 'AZURE_KEYVAULT_NAME', 'ANDROID_KEYSTORE_SECRET_NAME',
+            'ANDROID_PASSWORD_SECRET_NAME', 'ANDROID_KEY_ALIAS', 'GOOGLE_PLAY_CREDENTIALS_SECRET_NAME')
+          foreach ($name in $required) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Missing release configuration: $name"
+            }
+          }
+          [xml]$project = Get-Content BabyPhone/BabyPhone.csproj -Raw
+          $appId = $project.SelectSingleNode('/Project/PropertyGroup/ApplicationId').InnerText
+          if ($appId -ne $env:BABYPHONE_PACKAGE_NAME) {
+            throw 'BABYPHONE_PACKAGE_NAME must match the BabyPhone ApplicationId.'
+          }
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK and MAUI workload
+        shell: pwsh
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet workload install maui-android
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare patched WebRTCme source
+        shell: pwsh
+        run: ./scripts/Prepare-WebRtcme.ps1
+
+      - name: Sign in to Azure with GitHub OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Retrieve upload key and Google credentials
+        shell: pwsh
+        run: ./scripts/Get-AndroidSigningMaterial.ps1 -Destination "$env:RUNNER_TEMP/babyphone-signing"
+
+      - name: Build signed Android App Bundle
+        shell: pwsh
+        run: |
+          $version = ./scripts/Get-AppVersion.ps1 -BaseOffset 0 `
+            -BuildId $env:GITHUB_RUN_NUMBER -Attempt $env:GITHUB_RUN_ATTEMPT
+          Write-Host "Building BabyPhone $($version.DisplayVersion) (code $($version.VersionCode))"
+          "BABYPHONE_VERSION_CODE=$($version.VersionCode)" >> $env:GITHUB_ENV
+          ./scripts/Publish-AndroidBundle.ps1 -SigningDirectory "$env:RUNNER_TEMP/babyphone-signing" `
+            -KeyAlias $env:ANDROID_KEY_ALIAS -VersionCode $version.VersionCode -DisplayVersion $version.DisplayVersion `
+            -OutputDirectory "$env:RUNNER_TEMP/babyphone-bundle"
+
+      - name: Verify Android App Bundle signature
+        shell: pwsh
+        run: |
+          $bundle = @(Get-ChildItem "$env:RUNNER_TEMP/babyphone-bundle" -Filter '*-Signed.aab')
+          if ($bundle.Count -ne 1) { throw "Expected one signed AAB, found $($bundle.Count)." }
+          jarsigner -verify $bundle[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Android App Bundle signature verification failed.' }
+
+      - name: Retain signed bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: BabyPhone-Android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/babyphone-bundle/*-Signed.aab
+          if-no-files-found: error
+
+      - name: Release to Google Play internal testers
+        shell: pwsh
+        run: |
+          $bundle = @(Get-ChildItem "$env:RUNNER_TEMP/babyphone-bundle" -Filter '*-Signed.aab')
+          if ($bundle.Count -ne 1) { throw "Expected one signed AAB, found $($bundle.Count)." }
+          ./scripts/Publish-GooglePlay.ps1 -BundlePath $bundle[0].FullName -PackageName $env:BABYPHONE_PACKAGE_NAME `
+            -ExpectedVersionCode $env:BABYPHONE_VERSION_CODE `
+            -ServiceAccountPath "$env:RUNNER_TEMP/babyphone-signing/google-play-service-account.json"
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: pwsh
+        run: |
+          $temporaryRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          $signingDirectory = [IO.Path]::GetFullPath((Join-Path $temporaryRoot 'babyphone-signing'))
+          if ([IO.Path]::GetDirectoryName($signingDirectory) -ne $temporaryRoot) {
+            throw 'Signing cleanup path must be a direct child of RUNNER_TEMP.'
+          }
+          if (Test-Path -LiteralPath $signingDirectory) {
+            Remove-Item -LiteralPath $signingDirectory -Recurse -Force
+          }

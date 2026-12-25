@@ -2,6 +2,10 @@
 
 `git clone --recurse-submodules https://github.com/mfe-/WildlifeCamera.git`
 
+## BabyPhone (.NET MAUI)
+
+The Android/Windows baby-monitor MVP is in [BabyPhone](BabyPhone/README.md).
+
 ## Prerequisites
 Start this solution with Visual Studio 2017!!!!!!!!!!!!!!!!!!!!!!!!!!
 otherwise you will recive compiler errors like

@@ -11,6 +11,12 @@
 *.userprefs
 
 # Build results
+.webrtcme-src/
+BabyPhone/current-device.png
+BabyPhone/device-screen.png
+BabyPhone/device-sender.png
+BabyPhone/Platforms/iOS/
+BabyPhone/Platforms/MacCatalyst/
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
