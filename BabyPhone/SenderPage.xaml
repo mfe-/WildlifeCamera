@@ -46,7 +46,7 @@
                 <Button Grid.Column="1" Text="Share code" Clicked="OnSharePairingCodeClicked" />
             </Grid>
             <Label x:Name="PairingActionStatus" FontSize="12" />
-            <Button Text="Stop" Clicked="OnStopClicked" />
+            <Button x:Name="StopButton" Text="Stop" IsEnabled="False" Clicked="OnStopClicked" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

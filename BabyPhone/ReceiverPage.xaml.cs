@@ -11,6 +11,8 @@ public partial class ReceiverPage : ContentPage
     bool _switchingCamera;
     bool _loadingSoundSelection;
     bool _connected;
+    bool _allowNavigation;
+    bool _backConfirmationInProgress;
     CancellationTokenSource? _batteryUpdates;
 
     public ReceiverPage()
@@ -28,6 +30,8 @@ public partial class ReceiverPage : ContentPage
         _signaling ??= services.GetRequiredService<LocalSignalingService>();
         _signaling.RemoteStreamAvailable -= OnRemoteStreamAvailable;
         _signaling.RemoteStreamAvailable += OnRemoteStreamAvailable;
+        _signaling.ReceiverConnectionStateChanged -= OnReceiverConnectionStateChanged;
+        _signaling.ReceiverConnectionStateChanged += OnReceiverConnectionStateChanged;
         _loadingSoundSelection = true;
         ReceiverSoundSwitch.IsToggled = _signaling.ReceiverSoundEnabled;
         _loadingSoundSelection = false;
@@ -37,15 +41,105 @@ public partial class ReceiverPage : ContentPage
             ConfigureReceiverAudio();
             StartBatteryUpdates();
         }
+        Shell.Current.Navigating -= OnShellNavigating;
+        Shell.Current.Navigating += OnShellNavigating;
     }
 
     protected override void OnDisappearing()
     {
         StopBatteryUpdates();
         ResetReceiverAudio();
+        Shell.Current.Navigating -= OnShellNavigating;
         if (_signaling is not null)
+        {
             _signaling.RemoteStreamAvailable -= OnRemoteStreamAvailable;
+            _signaling.ReceiverConnectionStateChanged -= OnReceiverConnectionStateChanged;
+        }
         base.OnDisappearing();
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_allowNavigation || !IsReceiverConnectionActive())
+            return base.OnBackButtonPressed();
+
+        _ = ConfirmLeaveAndNavigateBackAsync();
+        return true;
+    }
+
+    async void OnShellNavigating(object? sender, ShellNavigatingEventArgs e)
+    {
+        if (_allowNavigation || !IsReceiverConnectionActive() ||
+            e.Source is not (ShellNavigationSource.Pop or ShellNavigationSource.PopToRoot))
+            return;
+
+        e.Cancel();
+        await ConfirmLeaveAndNavigateBackAsync();
+    }
+
+    bool IsReceiverConnectionActive() =>
+        _connected || _signaling?.ReceiverConnectionState is
+            RTCPeerConnectionState.Connecting or
+            RTCPeerConnectionState.Connected;
+
+    async Task ConfirmLeaveAndNavigateBackAsync()
+    {
+        if (_backConfirmationInProgress)
+            return;
+
+        _backConfirmationInProgress = true;
+        try
+        {
+            var leave = await DisplayAlertAsync(
+                "Übertragung verlassen?",
+                "Möchten Sie die Übertragung verlassen? Die Verbindung und die Audio-/Video-Ressourcen werden beendet.",
+                "Ja",
+                "Nein");
+            if (!leave)
+                return;
+
+            await StopReceivingAsync();
+            _allowNavigation = true;
+            await Navigation.PopAsync();
+        }
+        finally
+        {
+            _backConfirmationInProgress = false;
+        }
+    }
+
+    void OnReceiverConnectionStateChanged(RTCPeerConnectionState state)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            switch (state)
+            {
+                case RTCPeerConnectionState.Connected:
+                    _connected = true;
+                    ConnectionStatusLabel.Text = "Connected";
+                    ReconnectButton.IsVisible = false;
+                    ReconnectButton.IsEnabled = false;
+                    StartBatteryUpdates();
+                    break;
+                case RTCPeerConnectionState.Connecting:
+                    _connected = false;
+                    ConnectionStatusLabel.Text = "Connecting...";
+                    ReconnectButton.IsVisible = false;
+                    ReconnectButton.IsEnabled = false;
+                    break;
+                case RTCPeerConnectionState.Disconnected:
+                case RTCPeerConnectionState.Failed:
+                case RTCPeerConnectionState.Closed:
+                    _connected = false;
+                    ConnectionStatusLabel.Text = "Disconnected";
+                    ReconnectButton.IsVisible = _profile is not null;
+                    ReconnectButton.IsEnabled = _profile is not null;
+                    FrontCameraButton.IsEnabled = false;
+                    BackCameraButton.IsEnabled = false;
+                    StopBatteryUpdates();
+                    break;
+            }
+        });
     }
 
     void OnRemoteStreamAvailable(IMediaStream stream)
@@ -109,7 +203,9 @@ public partial class ReceiverPage : ContentPage
             return;
 
         ProfileLabel.Text = $"Paired with {_profile.SenderName} ({_profile.Host}:{_profile.SignalingPort})";
-        ConnectButton.IsEnabled = true;
+        ConnectionStatusLabel.Text = "Disconnected";
+        ReconnectButton.IsVisible = true;
+        ReconnectButton.IsEnabled = true;
         StatusLabel.Text = "Sender pairing is stored.";
     }
 
@@ -141,12 +237,17 @@ public partial class ReceiverPage : ContentPage
         FrontCameraButton.IsEnabled = false;
         BackCameraButton.IsEnabled = false;
         ProfileLabel.Text = $"Paired with {profile.SenderName} ({profile.Host}:{profile.SignalingPort})";
-        ConnectButton.IsEnabled = true;
-        StatusLabel.Text = "Pairing stored."
-            + " Press Connect when the sender is running.";
+        ConnectionStatusLabel.Text = "Disconnected";
+        ReconnectButton.IsVisible = false;
+        ReconnectButton.IsEnabled = false;
+        StatusLabel.Text = "Pairing stored. Connecting to sender...";
+        _ = ConnectToSenderAsync();
     }
 
-    async void OnConnectClicked(object? sender, EventArgs e)
+    async void OnReconnectClicked(object? sender, EventArgs e) =>
+        await ConnectToSenderAsync();
+
+    async Task ConnectToSenderAsync()
     {
         if (_profile is null)
             return;
@@ -158,20 +259,27 @@ public partial class ReceiverPage : ContentPage
             ShowBatteryUnavailable("Connecting to sender...");
             FrontCameraButton.IsEnabled = false;
             BackCameraButton.IsEnabled = false;
+            ReconnectButton.IsVisible = false;
+            ReconnectButton.IsEnabled = false;
+            ConnectionStatusLabel.Text = "Connecting...";
             StatusLabel.Text = "Connecting...";
             var stream = await _signaling!.ConnectAsync(_profile);
             if (stream.GetVideoTracks().Length > 0)
                 OnRemoteStreamAvailable(stream);
             else
                 StatusLabel.Text = "Signaling complete. Waiting for audio/video...";
-            _connected = true;
-            StartBatteryUpdates();
+            if (_signaling.ReceiverConnectionState == RTCPeerConnectionState.Connected)
+                OnReceiverConnectionStateChanged(RTCPeerConnectionState.Connected);
         }
         catch (Exception ex)
         {
+            _connected = false;
             ShowBatteryUnavailable("Battery unavailable - not connected.");
             FrontCameraButton.IsEnabled = false;
             BackCameraButton.IsEnabled = false;
+            ConnectionStatusLabel.Text = "Disconnected";
+            ReconnectButton.IsVisible = true;
+            ReconnectButton.IsEnabled = true;
             StatusLabel.Text = ex is HttpRequestException { InnerException: System.Net.Sockets.SocketException }
                 ? $"Connection refused by {_profile.Host}:{_profile.SignalingPort}. Start the sender on the phone and check its displayed address."
                 : $"Connection failed: {ex.Message}";
@@ -193,6 +301,18 @@ public partial class ReceiverPage : ContentPage
     {
         _batteryUpdates?.Cancel();
         _batteryUpdates = null;
+    }
+
+    async Task StopReceivingAsync()
+    {
+        StopBatteryUpdates();
+        if (_signaling is not null)
+            await _signaling.StopAsync();
+        RemotePreview.Stream = null;
+        ResetReceiverAudio();
+        _connected = false;
+        FrontCameraButton.IsEnabled = false;
+        BackCameraButton.IsEnabled = false;
     }
 
     async Task PollBatteryAsync(PairingProfile profile, CancellationTokenSource updates)
