@@ -18,14 +18,34 @@
                 <Label Text="Transmit sound" VerticalOptions="Center" />
                 <Switch x:Name="SenderSoundSwitch" IsToggled="True" Toggled="OnSenderSoundToggled" />
             </HorizontalStackLayout>
+            <Label x:Name="ScreenDimLabel" Text="Dim screen after inactivity" />
+            <Picker x:Name="ScreenDimPicker" Title="Dim screen after inactivity"
+                    SelectedIndexChanged="OnScreenDimSelectionChanged">
+                <Picker.Items>
+                    <x:String>30 seconds</x:String>
+                    <x:String>1 minute</x:String>
+                    <x:String>2 minutes</x:String>
+                    <x:String>5 minutes</x:String>
+                    <x:String>Never</x:String>
+                </Picker.Items>
+            </Picker>
             <Button x:Name="StartButton" Text="Start camera and microphone" Clicked="OnStartClicked" />
-            <Label Text="The screen stays on while sending and returns to its normal timeout after Stop. The power button can still lock the phone." FontSize="12" />
+            <Label x:Name="ScreenDimHint" Text="While sending, the screen stays on but dims after the selected idle time. Tap once to wake it. Stop restores normal screen timeout; the power button can still lock the phone." FontSize="12" />
             <middleware:Media x:Name="Preview" />
             <Label Text="Scan this QR code on the receiver device:" />
-            <zxing:BarcodeGeneratorView xmlns:zxing="clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.Maui.Controls"
-                                        x:Name="PairingCode" HeightRequest="260" WidthRequest="260"
-                                        HorizontalOptions="Center" Format="QrCode" />
-            <Label x:Name="PairingText" FontSize="12" LineBreakMode="CharacterWrap" />
+            <Grid x:Name="PairingQrContainer" HeightRequest="260" WidthRequest="260"
+                  HorizontalOptions="Center" SemanticProperties.Hint="Long press to copy the pairing code">
+                <zxing:BarcodeGeneratorView xmlns:zxing="clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.Maui.Controls"
+                                            x:Name="PairingCode" InputTransparent="True" Format="QrCode" />
+            </Grid>
+            <Label x:Name="PairingText" FontSize="12" LineBreakMode="CharacterWrap"
+                   SemanticProperties.Hint="Long press to copy the pairing code" />
+            <Label Text="Long press the QR code or text to copy the pairing code." FontSize="12" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Button Text="Copy code" Clicked="OnCopyPairingCodeClicked" />
+                <Button Grid.Column="1" Text="Share code" Clicked="OnSharePairingCodeClicked" />
+            </Grid>
+            <Label x:Name="PairingActionStatus" FontSize="12" />
             <Button Text="Stop" Clicked="OnStopClicked" />
         </VerticalStackLayout>
     </ScrollView>

@@ -8,6 +8,8 @@ public sealed class RtcMediaService
 {
     const string CameraPreferenceKey = "sender_camera";
     const string SenderSoundPreferenceKey = "sender_sound_enabled";
+    const string SenderScreenDimPreferenceKey = "sender_screen_dim_seconds";
+    public static readonly int[] ScreenDimOptions = [30, 60, 120, 300, 0];
     readonly IWebRtc _webRtc = CrossWebRtc.Current;
     readonly SemaphoreSlim _cameraGate = new(1, 1);
     IMediaStream? _localStream;
@@ -18,6 +20,7 @@ public sealed class RtcMediaService
     public IMediaStream? LocalStream => _localStream;
     public bool SenderSoundEnabled { get; private set; } =
         Preferences.Default.Get(SenderSoundPreferenceKey, true);
+    public int SenderScreenDimSeconds { get; private set; } = LoadScreenDimSeconds();
     public event Action<SenderCamera>? CameraChanged;
 
     public async Task<IMediaStream> StartLocalCameraAndMicrophoneAsync(SenderCamera camera)
@@ -52,6 +55,7 @@ public sealed class RtcMediaService
         // Keep the sender visible and its camera available during an unattended
         // baby-monitor session. This does not override a manual power-button lock.
         DeviceDisplay.Current.KeepScreenOn = true;
+        MainActivity.SetSenderStreaming(true, SenderScreenDimSeconds);
 #endif
 
         CurrentCamera = camera;
@@ -69,6 +73,24 @@ public sealed class RtcMediaService
 
         SenderSoundEnabled = enabled;
         Preferences.Default.Set(SenderSoundPreferenceKey, enabled);
+    }
+
+    public void SetSenderScreenDimSeconds(int seconds)
+    {
+        if (!ScreenDimOptions.Contains(seconds))
+            throw new ArgumentOutOfRangeException(nameof(seconds));
+
+        SenderScreenDimSeconds = seconds;
+        Preferences.Default.Set(SenderScreenDimPreferenceKey, seconds);
+#if ANDROID
+        MainActivity.SetSenderDimDelay(seconds);
+#endif
+    }
+
+    static int LoadScreenDimSeconds()
+    {
+        var seconds = Preferences.Default.Get(SenderScreenDimPreferenceKey, 60);
+        return ScreenDimOptions.Contains(seconds) ? seconds : 60;
     }
 
     public async Task SelectCameraAsync(SenderCamera camera)
@@ -103,6 +125,7 @@ public sealed class RtcMediaService
     public void StopLocalMedia()
     {
 #if ANDROID
+        MainActivity.SetSenderStreaming(false);
         DeviceDisplay.Current.KeepScreenOn = false;
 #endif
         var stream = _localStream;

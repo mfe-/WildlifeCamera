@@ -24,6 +24,10 @@ dotnet build BabyPhone/BabyPhone.csproj -f net10.0-windows10.0.22621.0
 
 For deployment and debugging, follow the repository's ADB-over-WLAN instructions.
 
+## Share a pairing code
+
+On the sender, long-press either the QR code or the printed code to copy the complete pairing string. **Copy code** does the same; **Share code** opens the system share sheet so the string can be sent through a messenger. The receiver can use the pasted string instead of scanning the QR code. Treat the pairing string as a private access code.
+
 ## Switch the sender camera from the receiver
 
 Start the Android sender, pair and connect the receiver, then use **Front camera** or **Back camera** below the receiver's Connect button. The receiver sends an authenticated command over the local signaling connection. The sender switches its existing video track without renegotiating the call; its own camera picker and saved camera preference update too.
@@ -36,7 +40,7 @@ On Android, receiver audio is routed to the phone's loudspeaker while the receiv
 
 ## Sender screen and lock
 
-While the Android sender is capturing, the app keeps its screen awake to prevent the normal idle timeout from locking it. Stopping capture restores the device's normal screen timeout. Pressing the power button can still lock the phone; the existing camera/microphone foreground service is intended to keep capture running in the background, but lock-screen behavior depends on the device and should be tested separately.
+While the Android sender is capturing, the app keeps its screen awake to prevent the normal idle timeout from locking it. The sender can choose an idle dim delay of 30 seconds, 1 minute (default), 2 minutes, 5 minutes, or Never. Dimming lowers the actual display brightness; the first touch restores normal brightness without activating a control. Stopping capture restores the device's normal screen timeout and brightness. Pressing the power button can still lock the phone; the existing camera/microphone foreground service is intended to keep capture running in the background, but lock-screen behavior depends on the device and should be tested separately.
 
 ## Sender battery
 

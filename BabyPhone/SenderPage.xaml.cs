@@ -1,4 +1,6 @@
+using CommunityToolkit.Maui.Behaviors;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.ApplicationModel.DataTransfer;
 using WebRTCme.Middleware;
 
 namespace BabyPhone;
@@ -11,11 +13,23 @@ public partial class SenderPage : ContentPage
     PairingQrPayload? _payload;
     bool _loadingCameraSelection;
     bool _loadingSoundSelection;
+    bool _loadingDimSelection;
     bool _switchingCamera;
 
     public SenderPage()
     {
         InitializeComponent();
+        var copyOnLongPress = new Command(async () => await CopyPairingCodeAsync());
+        PairingQrContainer.Behaviors.Add(new TouchBehavior
+        {
+            LongPressDuration = 650,
+            LongPressCommand = copyOnLongPress
+        });
+        PairingText.Behaviors.Add(new TouchBehavior
+        {
+            LongPressDuration = 650,
+            LongPressCommand = copyOnLongPress
+        });
     }
 
     protected override void OnAppearing()
@@ -36,10 +50,15 @@ public partial class SenderPage : ContentPage
         _loadingSoundSelection = true;
         SenderSoundSwitch.IsToggled = _media.SenderSoundEnabled;
         _loadingSoundSelection = false;
+        ScreenDimLabel.IsVisible = ScreenDimPicker.IsVisible = ScreenDimHint.IsVisible = OperatingSystem.IsAndroid();
+        _loadingDimSelection = true;
+        ScreenDimPicker.SelectedIndex = Array.IndexOf(RtcMediaService.ScreenDimOptions, _media.SenderScreenDimSeconds);
+        _loadingDimSelection = false;
         StartButton.IsEnabled = !_signaling.IsRunning;
         _payload ??= _pairing.CreateSenderPayload("Kinderzimmer", LocalSignalingService.DefaultPort);
         PairingCode.Value = _pairing.Encode(_payload);
         PairingText.Text = PairingCode.Value;
+        PairingActionStatus.Text = string.Empty;
     }
 
     protected override void OnDisappearing()
@@ -107,6 +126,61 @@ public partial class SenderPage : ContentPage
             SenderSoundSwitch.IsToggled = _media.SenderSoundEnabled;
             _loadingSoundSelection = false;
             StatusLabel.Text = $"Could not change microphone state: {ex.Message}";
+        }
+    }
+
+    void OnScreenDimSelectionChanged(object? sender, EventArgs e)
+    {
+        if (_loadingDimSelection || _media is null || ScreenDimPicker.SelectedIndex < 0)
+            return;
+
+        _media.SetSenderScreenDimSeconds(
+            RtcMediaService.ScreenDimOptions[ScreenDimPicker.SelectedIndex]);
+    }
+
+    async void OnCopyPairingCodeClicked(object? sender, EventArgs e) =>
+        await CopyPairingCodeAsync();
+
+    async Task CopyPairingCodeAsync()
+    {
+        var code = PairingText.Text;
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            PairingActionStatus.Text = "Pairing code is not available yet.";
+            return;
+        }
+
+        try
+        {
+            await Clipboard.Default.SetTextAsync(code);
+            PairingActionStatus.Text = "Pairing code copied to clipboard.";
+        }
+        catch (Exception ex)
+        {
+            PairingActionStatus.Text = $"Could not copy pairing code: {ex.Message}";
+        }
+    }
+
+    async void OnSharePairingCodeClicked(object? sender, EventArgs e)
+    {
+        var code = PairingText.Text;
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            PairingActionStatus.Text = "Pairing code is not available yet.";
+            return;
+        }
+
+        try
+        {
+            await Share.Default.RequestAsync(new ShareTextRequest
+            {
+                Text = code,
+                Title = "Share BabyPhone pairing code"
+            });
+        }
+        catch (Exception ex)
+        {
+            PairingActionStatus.Text = $"Could not share pairing code: {ex.Message}";
         }
     }
 
