@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="BabyPhone.AboutPage"
+             Title="About">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Spacing="14">
+            <Label Text="About BabyPhone"
+                   FontSize="28"
+                   FontAttributes="Bold" />
+            <Label x:Name="AppVersionLabel"
+                   FontSize="14"
+                   TextColor="Gray" />
+            <Label Text="BabyPhone uses the following open-source libraries and components."
+                   FontSize="16" />
+
+            <Label Text="Direct NuGet dependencies"
+                   FontSize="20"
+                   FontAttributes="Bold"
+                   Margin="0,8,0,0" />
+            <Label Text="CommunityToolkit.Maui 15.0.1 — MIT License" />
+            <Label Text="Microsoft.Maui.Controls 10.0.120 — MIT License" />
+            <Label Text="Microsoft.Extensions.Logging.Debug 10.0.14 — MIT License" />
+            <Label Text="WebRTCme.Middleware 26.11.2 — MIT License" />
+            <Label Text="ZXing.Net.Maui.Controls 0.10.3 — MIT License" />
+            <Label Text="WebRTCme — MIT License (NuGet package on Windows; locally patched source on Android)" />
+
+            <Label Text="WebRTC components"
+                   FontSize="20"
+                   FontAttributes="Bold"
+                   Margin="0,8,0,0" />
+            <Label Text="The native Google WebRTC engine is licensed under the BSD 3-Clause License. Its binaries also contain third-party components such as Abseil, BoringSSL, dav1d, libaom, libvpx, libyuv, Opus and Protobuf, each under its own license." />
+
+            <Label Text="These are the direct libraries used by BabyPhone. NuGet also resolves transitive dependencies, which carry their own license terms."
+                   FontSize="13"
+                   TextColor="Gray"
+                   Margin="0,8,0,0" />
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>
