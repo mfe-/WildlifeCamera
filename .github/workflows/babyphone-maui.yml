@@ -103,7 +103,7 @@ jobs:
     name: Sign Android bundle / publish internal test
     needs: [windows, android]
     if: >-
-      (github.event_name == 'push' && vars.BABYPHONE_PLAY_ENABLED == 'true') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.BABYPHONE_PLAY_MAIN_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_internal)
     runs-on: ubuntu-latest
     environment: store-signing
